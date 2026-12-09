@@ -36,6 +36,7 @@ Installereren:
   - macOS: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility`
   - Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility`
 - skriver til en midlertidig fil, kontrollerer innholdet og bytter deretter inn filen
+- setter filrettigheter 644 på installert fil og backup uavhengig av umask (via LuaJIT FFI, ingen shell), og varsler i dialogen hvis det ikke lykkes
 - tar byteidentisk backup av en kjent eldre MarkerPull-versjon i `…/DaVinci Resolve/MarkerPull Backups/` (utenfor Scripts-menyen) før oppgradering
 - nekter å overskrive en `MarkerPull.py` som ikke er en kjent, uendret MarkerPull-versjon
 - avinstallerer bare etter bekreftelse og bare en kjent, uendret fil. Backups beholdes

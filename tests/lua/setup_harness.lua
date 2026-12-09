@@ -106,6 +106,19 @@ r = M.install(expected)
 restore_fs()
 check("backup_failure_keeps_old", r.status == "failed" and M.fs.read(dest) == old, r.message)
 
+-- 10b. Filmodus: set_mode virker på ekte fs, og feil gir advarsel uten å stoppe installasjonen
+M.fs.write(dest, old)
+M.fs.set_mode = function() return false end
+r = M.install(expected)
+restore_fs()
+check("mode_failure_warns", r.status == "upgraded" and M.fs.read(dest) == M.PAYLOAD
+    and r.mode_warning ~= nil and r.mode_warning:find("644", 1, true) ~= nil, r.mode_warning)
+print("MODEFAILBACKUP " .. tostring(r.backup))
+M.fs.write(dest, old)
+r = M.install(expected)
+check("mode_ok_no_warning", r.status == "upgraded" and r.mode_warning == nil, r.mode_warning)
+M.fs.write(dest, old) -- utgangstilstand for scenario 11
+
 -- 11. Avinstallasjon av kjent payload, backups beholdes
 r = M.install(expected)
 check("reinstall", r.status == "upgraded", r.message)

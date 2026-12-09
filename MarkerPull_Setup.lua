@@ -1630,6 +1630,28 @@ function M.fs.create_dir(path)
     return false
 end
 
+-- Sett filmodus 0644 uavhengig av prosessens umask (Resolve/fuscript kan kjøre med
+-- umask 0, som ellers gir verdensskrivbare filer i Scripts-menyen). Bruker LuaJIT FFI,
+-- ingen shell-kommandoer. Returnerer true ved suksess eller når det ikke er relevant
+-- (Windows), false ved feil eller når FFI mangler.
+local chmod_fn = nil
+function M.fs.set_mode(path)
+    if M.is_windows then return true end
+    if chmod_fn == nil then
+        chmod_fn = false
+        local okf, ffi = pcall(require, "ffi")
+        if okf and ffi then
+            local mode_t = (M.OS == "OSX") and "uint16_t" or "uint32_t"
+            pcall(ffi.cdef, "int chmod(const char *path, " .. mode_t .. " mode);")
+            local okc, fn = pcall(function() return ffi.C.chmod end)
+            if okc and fn then chmod_fn = fn end
+        end
+    end
+    if not chmod_fn then return false end
+    local okc, rc = pcall(chmod_fn, path, 420) -- 420 = 0644
+    return okc and rc == 0
+end
+
 function M.fs.rename(a, b) return os.rename(a, b) end
 function M.fs.remove(p) return os.remove(p) end
 
@@ -1729,7 +1751,8 @@ local function make_backup(install_dir, data, h)
         M.fs.remove(path)
         return nil, "Backup ble ikke byteidentisk:\n" .. path
     end
-    return path, nil
+    local mode_ok = M.fs.set_mode(path)
+    return path, nil, mode_ok
 end
 
 -- Returnerer resultat-tabell: { status = ..., dest = ..., backup = ..., message = ... }
@@ -1757,13 +1780,16 @@ function M.install(install_dir)
         return r
     end
     if kind == "known" then
-        local bpath, berr = make_backup(install_dir, existing, h)
+        local bpath, berr, bmode = make_backup(install_dir, existing, h)
         if not bpath then
             r.status = "failed"
             r.message = berr .. "\n\nForrige installasjon er ikke endret."
             return r
         end
         r.backup = bpath
+        if not bmode then
+            r.mode_warning = "Kunne ikke sette filrettigheter 644 på backup:\n" .. bpath
+        end
     end
     -- Stage og kontroller før erstatning
     local staging = r.dest .. ".markerpull-staging"
@@ -1775,6 +1801,11 @@ function M.install(install_dir)
         r.message = "Kunne ikke skrive og kontrollere midlertidig fil:\n" .. staging .. "\n"
             .. tostring(err or "innhold avvek") .. "\n\nForrige installasjon er ikke endret."
         return r
+    end
+    if not M.fs.set_mode(staging) then
+        local w = "Kunne ikke sette filrettigheter 644 på:\n" .. r.dest
+            .. "\nKontroller rettighetene manuelt (filen kan være skrivbar for andre brukere)."
+        r.mode_warning = r.mode_warning and (r.mode_warning .. "\n" .. w) or w
     end
     local renamed = M.fs.rename(staging, r.dest)
     if not renamed and existing ~= nil and M.is_windows then
@@ -1855,6 +1886,7 @@ if result.message then msg = msg .. "\n\n" .. result.message end
 if result.status == "installed" or result.status == "upgraded" or result.status == "unchanged" then
     msg = msg .. "\n\nFil: " .. result.dest
     if result.backup then msg = msg .. "\nBackup av forrige versjon: " .. result.backup end
+    if result.mode_warning then msg = msg .. "\n\nAdvarsel: " .. result.mode_warning end
     msg = msg .. "\n\nKopiert: ja. Synlig i menyen: kontroller Workspace > Scripts > Utility"
         .. " (start Resolve på nytt om den mangler)."
         .. "\nRuntime: ikke bekreftet ennå. Åpne MarkerPull fra menyen; vinduet viser Python-"

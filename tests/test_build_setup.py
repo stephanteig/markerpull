@@ -123,8 +123,10 @@ class LuaInstallerTests(unittest.TestCase):
         env = dict(os.environ, MP_SETUP=os.path.join(REPO, "MarkerPull_Setup.lua"),
                    MARKERPULL_SETUP_TEST="1", MP_OUT=self.out, MP_OLD=self.old_path, MP_HOME=self.home,
                    MP_LINKDIR=self.linkdir)
+        # umask 0 som i Resolve/fuscript: installereren må selv sette 0644
+        preexec = (lambda: os.umask(0)) if os.name == "posix" else None
         proc = subprocess.run(lua_cmd(find_lua(), HARNESS), env=env, capture_output=True,
-                              text=True, timeout=120)
+                              text=True, timeout=120, preexec_fn=preexec)
         lines = proc.stdout.splitlines()
         fails = [l for l in lines if l.startswith("FAIL ")]
         self.assertFalse(fails, proc.stdout + proc.stderr)
@@ -140,6 +142,19 @@ class LuaInstallerTests(unittest.TestCase):
         utility = os.path.join(self.home, "Library", "Application Support", "Blackmagic Design",
                                "DaVinci Resolve", "Fusion", "Scripts", "Utility")
         self.assertEqual(os.listdir(utility), [])
+        if os.name == "posix":
+            # Backups (unntatt den med simulert chmod-feil) og installert fil er ikke
+            # skrivbare for andre selv med umask 0
+            backups = os.path.join(self.home, "Library", "Application Support",
+                                   "Blackmagic Design", "DaVinci Resolve", "MarkerPull Backups")
+            skip = {l.split(" ", 1)[1] for l in lines if l.startswith("MODEFAILBACKUP ")}
+            modes = [os.stat(os.path.join(backups, n)).st_mode & 0o777
+                     for n in os.listdir(backups) if os.path.join(backups, n) not in skip]
+            self.assertTrue(modes)
+            self.assertTrue(all(m & 0o022 == 0 for m in modes), [oct(m) for m in modes])
+            if self.linkdir:
+                installed = os.path.join(self.linkdir, "MarkerPull.py")
+                self.assertEqual(os.stat(installed).st_mode & 0o777, 0o644)
         if self.linkdir:
             link = os.path.join(self.linkdir, "MarkerPull.py")
             self.assertFalse(os.path.islink(link), "lenken erstattes av vanlig fil")
