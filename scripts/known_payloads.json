@@ -1,0 +1,245 @@
+{
+ "note": "Generert av build_setup.py --refresh-known. Kjente, uendrede MarkerPull-payloads som installereren kan oppgradere trygt.",
+ "payloads": [
+  {
+   "hash": "157080291cf62316",
+   "label": "MarkerPull b3cbd6f (2026-05-11, kildefil)"
+  },
+  {
+   "hash": "189f856051f3fb35",
+   "label": "MarkerPull b3cbd6f (2026-05-11, installer)"
+  },
+  {
+   "hash": "50135ac21f4968dc",
+   "label": "MarkerPull b3cbd6f (2026-05-11, kildefil CRLF)"
+  },
+  {
+   "hash": "18a7e07a500a31c7",
+   "label": "MarkerPull b3cbd6f (2026-05-11, installer CRLF)"
+  },
+  {
+   "hash": "2bb80add0e963fd9",
+   "label": "MarkerPull 7c5448b (2026-05-11, kildefil)"
+  },
+  {
+   "hash": "4b49518b76e2af6b",
+   "label": "MarkerPull 7c5448b (2026-05-11, installer)"
+  },
+  {
+   "hash": "28aedd221c233645",
+   "label": "MarkerPull 7c5448b (2026-05-11, kildefil CRLF)"
+  },
+  {
+   "hash": "386c34e2347480ea",
+   "label": "MarkerPull 7c5448b (2026-05-11, installer CRLF)"
+  },
+  {
+   "hash": "3e450f50400a3a0a",
+   "label": "MarkerPull d9f8b73 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "0a5cdbd7453bc2a5",
+   "label": "MarkerPull d9f8b73 (2026-05-06, installer)"
+  },
+  {
+   "hash": "2e817d8544a61d89",
+   "label": "MarkerPull d9f8b73 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "14184bc9639a7c69",
+   "label": "MarkerPull d9f8b73 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "3fca0c715e0d576d",
+   "label": "MarkerPull 5d8d335 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "397782d620d3d3b1",
+   "label": "MarkerPull 5d8d335 (2026-05-06, installer)"
+  },
+  {
+   "hash": "514de80d0ef4e5ad",
+   "label": "MarkerPull 5d8d335 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "357447b01eba3e87",
+   "label": "MarkerPull 5d8d335 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "25f7cdb160f2dff0",
+   "label": "MarkerPull 3e6d6af (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "1901e9241c48af71",
+   "label": "MarkerPull 3e6d6af (2026-05-06, installer)"
+  },
+  {
+   "hash": "3b887f852d3d2e60",
+   "label": "MarkerPull 3e6d6af (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "7b66d4fc1a4f6d3e",
+   "label": "MarkerPull 3e6d6af (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "7c5a1aab20b448fa",
+   "label": "MarkerPull eccd0ba (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "0ee93cf93c415fd5",
+   "label": "MarkerPull eccd0ba (2026-05-06, installer)"
+  },
+  {
+   "hash": "4bbcdd142a3ce871",
+   "label": "MarkerPull eccd0ba (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "4ffa13d96cff0ad0",
+   "label": "MarkerPull eccd0ba (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "387989947cf76d4d",
+   "label": "MarkerPull 0231006 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "56b7a9ed729d0cb4",
+   "label": "MarkerPull 0231006 (2026-05-06, installer)"
+  },
+  {
+   "hash": "48c304c6355d3a21",
+   "label": "MarkerPull 0231006 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "2415156946845d84",
+   "label": "MarkerPull 0231006 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "4da5d15d421b00ac",
+   "label": "MarkerPull c6adb91 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "67145ba353d16805",
+   "label": "MarkerPull c6adb91 (2026-05-06, installer)"
+  },
+  {
+   "hash": "6d8968a650ecbb6d",
+   "label": "MarkerPull c6adb91 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "30d215c54d6a3da3",
+   "label": "MarkerPull c6adb91 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "7841539f39a4b284",
+   "label": "MarkerPull 1c85e87 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "0fe922727f476768",
+   "label": "MarkerPull 1c85e87 (2026-05-06, installer)"
+  },
+  {
+   "hash": "338815f6220416e5",
+   "label": "MarkerPull 1c85e87 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "71da8eb94427024e",
+   "label": "MarkerPull 1c85e87 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "0973a0874b450657",
+   "label": "MarkerPull fbf21e0 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "25007089045250e8",
+   "label": "MarkerPull fbf21e0 (2026-05-06, installer)"
+  },
+  {
+   "hash": "42bc7c034ed89e92",
+   "label": "MarkerPull fbf21e0 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "058dae0f7727a675",
+   "label": "MarkerPull fbf21e0 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "463dc28b69334e3b",
+   "label": "MarkerPull fd13ed7 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "017a9022554121ba",
+   "label": "MarkerPull fd13ed7 (2026-05-06, installer)"
+  },
+  {
+   "hash": "61d811a01688ea90",
+   "label": "MarkerPull fd13ed7 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "4c1a61b72036c59a",
+   "label": "MarkerPull fd13ed7 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "47bf839124dc5978",
+   "label": "MarkerPull 62ce314 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "3030efdc5cc1d143",
+   "label": "MarkerPull 62ce314 (2026-05-06, installer)"
+  },
+  {
+   "hash": "57188d3a1a491eaa",
+   "label": "MarkerPull 62ce314 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "732a58ce0f9be05f",
+   "label": "MarkerPull 62ce314 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "0aee6bc31ed6a61a",
+   "label": "MarkerPull 221f3c9 (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "52df0ccd47d706bb",
+   "label": "MarkerPull 221f3c9 (2026-05-06, installer)"
+  },
+  {
+   "hash": "08c06879637884d4",
+   "label": "MarkerPull 221f3c9 (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "5a4834a90a0c97dd",
+   "label": "MarkerPull 221f3c9 (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "6c866e8d7bd0d315",
+   "label": "MarkerPull 7f7362b (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "2447650b5bdc21cf",
+   "label": "MarkerPull 7f7362b (2026-05-06, installer)"
+  },
+  {
+   "hash": "783df9fe1ca0a7cd",
+   "label": "MarkerPull 7f7362b (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "60a7b70d0d94266c",
+   "label": "MarkerPull 7f7362b (2026-05-06, installer CRLF)"
+  },
+  {
+   "hash": "13835c5a51bce2c1",
+   "label": "MarkerPull 44c0cdc (2026-05-06, kildefil)"
+  },
+  {
+   "hash": "5ce82f3c53a81c94",
+   "label": "MarkerPull 44c0cdc (2026-05-06, installer)"
+  },
+  {
+   "hash": "48996fe44b7535d9",
+   "label": "MarkerPull 44c0cdc (2026-05-06, kildefil CRLF)"
+  },
+  {
+   "hash": "07fd30f4544020c6",
+   "label": "MarkerPull 44c0cdc (2026-05-06, installer CRLF)"
+  }
+ ]
+}
