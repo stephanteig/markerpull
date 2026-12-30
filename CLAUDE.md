@@ -1,27 +1,28 @@
-# MarkerPull — Developer Reference
+# MarkerPull: utviklerreferanse
 
-## Miljø
-- DaVinci Resolve Studio 20.2.3 Build 6
-- Python 3.10 (Resolves interne Python-versjon)
-- macOS
-- Scriptet plasseres i: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility/MarkerPull.py`
-
-## Avhengigheter
-- `wavinfo` — leser WAV cue points. Installeres med: `pip3 install wavinfo`
-- `DaVinciResolveScript` — innebygd i Resolve, ikke pip
+## Miljø (målt 9. desember 2026, skrivefritt)
+- DaVinci Resolve Studio 21.2.0.6, macOS 26.6.2 arm64. Tidligere dokumentert utgangspunkt: Studio 20.2.3 Build 6.
+- Lokal python.org Python 3.13.14 med wavinfo 4.0.0 (`/Library/Frameworks/Python.framework/Versions/3.13`). Ingen Python 3.10 installert.
+- Innebygd `ResolvePython` 3.14.4 (Resolve 21.1+, uten pip) har ikke wavinfo.
+- Utility-menyen bruker python.org Python 3.13.14 (bekreftet i MarkerPull-vinduet 30. desember 2026).
+- Utility-mappe (bruker): `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility/MarkerPull.py`
+  (Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility`).
 
 ## Arkitektur
-- Én enkelt Python-fil: `MarkerPull.py`
-- UI bygges med Resolves innebygde `UIManager` (Qt-basert)
-- Resolve API aksesseres via `DaVinciResolveScript`
-- Marker-lesing gjøres via `wavinfo` direkte på WAV-filen på disk
+- Én installert Python-fil `src/MarkerPull.py` med importérbar kjerne og tynne adaptere:
+  WAV-lesing (`read_wav_cues`, `CueCache`) → skrivefri skanning (`scan_context`) → skrivefri plan (`build_plan`) → utføring med fersk kontroll (`execute_plan`) → UIManager (`run_ui`).
+- Import av modulen gjør ingen Resolve-kall. Utility-menyen kjører filen med `fusion`/`bmd`/`resolve` som globale navn; da åpnes dialogen. `python3 src/MarkerPull.py [--diagnose | --read-wav FIL]` er skrivefri CLI.
+- `VERIFIED_PROFILES` er Fase 0-registeret. Versjoner uten oppføring = skriving sperret, forhåndsvisning merket «hypotese». 21.2.0.6 er målt, se `docs/fase0-21.2.0.6.md`.
+- Installer: `scripts/build_setup.py` + `scripts/setup_template.lua` → `MarkerPull_Setup.lua`. Rediger aldri den genererte filen. `scripts/known_payloads.json` lister kjente eldre payloads (oppdateres med `--refresh-known`).
+- Fase 0-verktøy: `tools/make_test_wav.py` (syntetisk WAV) og `tools/phase0_probe.py` (måling fra Utility-menyen).
 
-## Viktige Resolve API-mønstre
-- Resolve API returnerer alltid `False` eller `None` ved feil — aldri exceptions. Sjekk alltid returverdi.
-- `MediaPoolItem.AddMarker(frameId, color, name, note, duration, customData)` — frameId er relativ til klippets start (ikke timeline-posisjon)
-- `MediaPoolItem.GetClipProperty("File Path")` — returnerer absolutt filsti til WAV-filen
-- For å finne alle klipp i tidslinjen: iterer over alle tracks via `timeline.GetItemListInTrack("audio", trackIndex)`
-- Unngå duplikater: flere tracks kan inneholde klipp fra samme WAV-fil — dedupliser på filsti
+## Resolve API-fakta brukt
+- `MediaPoolItem`/`TimelineItem.AddMarker(frameId, color, name, note, duration, customData)` returnerer bool. Bare `True` teller som suksess.
+- `GetMarkers()` → `{frame: {color, duration, note, name, customData}}`. Ugyldig svar blokkerer målet.
+- `MediaPoolItem.GetUniqueId()` er målidentitet. `TimelineItem.GetUniqueId()` for forekomster. Samme mål på flere spor dedupliseres; ulike Media Pool-ID-er med samme sti får hvert sitt sett.
+- `GetLeftOffset()` er venstre trim i tidslinjeframes; `GetSourceStartFrame()` brukes som krysskontroll.
+- Historikk for forekomstplassering: `3e6d6af` (lagt til), `5d8d335` (minus venstre offset), `d9f8b73` (absolutt), `7c5448b` (tilbake til klipprelativ), `b3cbd6f` (separate FPS-kilder). Målt i 21.2.0.6: frame regnes fra kildestart i timeline-FPS, uten fratrekk av venstre trim. Media Pool bruker klipp-FPS.
+- `GetProperty("Speed")` gir `False` for lydklipp; bruk `GetSpeed()["Percentage"]`.
 
 ## UIManager-mønstre
 ```python
@@ -34,30 +35,20 @@ dlg.Show()
 disp.RunLoop()
 dlg.Hide()
 ```
+- Tree-avkrysning rendres ikke pålitelig (`eccd0ba`); utvalg gjøres med `ItemClicked` og `[x]`/`[ ]` i første kolonne.
+- Alle handlinger går gjennom `busy()`: sperre mot reentrans, knapper deaktivert, frigjøring i `finally`. Import tar preview ut av tilstanden før bruk.
 
 ## Navnekonvensjoner
-- Funksjoner: `snake_case`
-- UI element IDs: `PascalCase`
-- Konstanter: `UPPER_SNAKE_CASE`
-- Ingen inline styles — bruk StyleSheet-strenger
+- Funksjoner: `snake_case`. UI element IDs: `PascalCase`. Konstanter: `UPPER_SNAKE_CASE`.
 
-## Python-krav
-- Resolve krever Python installert fra **python.org** (Framework-install i `/Library/Frameworks/Python.framework/`)
-- Homebrew Python (`/opt/homebrew/bin/python3`) fungerer **ikke** — Resolve finner den ikke og viser ikke `.py`-scripts i Scripts-menyen
-- wavinfo må installeres til python.org-Pythonen: `/Library/Frameworks/Python.framework/Versions/3.x/bin/python3.x -m pip install wavinfo`
-
-## Installer-arkitektur (`scripts/build_setup.py` → `MarkerPull_Setup.lua`)
-- `build_setup.py` embedder `src/MarkerPull.py` som Lua long string og genererer `MarkerPull_Setup.lua`
-- Brukeren drar `MarkerPull_Setup.lua` inn på Fusion scripting console — ingen terminal nødvendig
-- Installereren bruker `fusion:MapPath("Scripts:Utility")` for å finne riktig installsti (ikke hardkodet)
-- Tre dialogtilstander: (1) Python Framework mangler, (2) wavinfo mangler, (3) alt OK
-- Ved manglende Python: knapper for å åpne python.org og kopiere curl-installkommando
-- Ved manglende wavinfo: knapp for å kopiere riktig pip-kommando for den Python-versjonen som ble funnet
-- Avinstaller-knapp alltid tilgjengelig når filen ble skrevet
+## Tester
+- `python3 -m unittest discover -s tests -t .` (ingen eksterne avhengigheter; wavinfo-tester hoppes over uten wavinfo, Lua-tester uten LuaJIT/fuscript).
+- Skill alltid mellom enhet, mock, kopiert installasjon og live Resolve i rapporter.
 
 ## Ting Claude aldri skal gjøre
-- Legg ALDRI markører på timeline-objektet — kun på `MediaPoolItem`
-- Bruk ALDRI hardkodede filstier utenom install-stien dokumentert over
-- Anta ALDRI at Resolve API-kall lyktes uten å sjekke returverdi
-- Installer ALDRI wavinfo automatisk — vis heller en feilmelding i UI hvis det mangler
-- Anta ALDRI at Homebrew Python er tilstrekkelig — alltid sjekk for Framework-install
+- Kall ALDRI `Timeline.AddMarker`. Standardmål er `MediaPoolItem`; `TimelineItem` kun i eksplisitt, verifisert forekomstmodus. Forekomstmodus er av som standard (migreringsvalg godkjent 9. desember 2026); ikke endre standarden uten ny godkjenning.
+- Slett, flytt eller overskriv ALDRI eksisterende markører, og ta aldri automatisk retry.
+- Legg ALDRI til en Resolve-versjon i `VERIFIED_PROFILES` uten målt bevis fra duplikatprosjekt.
+- Bruk ALDRI 25-fallback eller implisitt prosjekt-FPS når FPS mangler eller er motstridende.
+- Installer ALDRI wavinfo eller andre pakker automatisk, og kjør ikke pip fra installereren.
+- Test ALDRI på aktive produksjonsprosjekter eller med kundelyd. Installer ikke i produksjonsmiljø uten eksplisitt godkjenning.

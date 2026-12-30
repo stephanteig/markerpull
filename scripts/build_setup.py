@@ -1,286 +1,148 @@
 #!/usr/bin/env python3
-"""Generate MarkerPull_Setup.lua by embedding src/MarkerPull.py as a Lua string.
+"""Generer MarkerPull_Setup.lua ved å bygge inn src/MarkerPull.py som Lua long string.
 
-Run from anywhere:
-    python3 scripts/build_setup.py
+Kjør fra hvor som helst:
+    python3 scripts/build_setup.py              # bygg installer
+    python3 scripts/build_setup.py --refresh-known
+        # oppdater scripts/known_payloads.json fra git-historikken (krever git)
+
+Generatoren er kilden. MarkerPull_Setup.lua skal aldri redigeres manuelt.
+Utdata er deterministisk: samme kilde gir byte-identisk Lua.
 """
 
+import json
 import os
+import re
+import subprocess
+import sys
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_PATH = os.path.join(REPO_DIR, "src", "MarkerPull.py")
 OUT_PATH = os.path.join(REPO_DIR, "MarkerPull_Setup.lua")
+KNOWN_PATH = os.path.join(REPO_DIR, "scripts", "known_payloads.json")
+TEMPLATE_PATH = os.path.join(REPO_DIR, "scripts", "setup_template.lua")
 
-# Raw string — backslashes are literal, so Lua backslash escapes pass through unchanged.
-# Placeholders %%OPEN%%, %%CLOSE%%, %%CONTENT%% are replaced by build().
-LUA_TEMPLATE = r"""-- MarkerPull_Setup.lua  (generated — do not edit manually)
--- Self-contained installer for MarkerPull
---
--- HOW TO USE:
---   1. Open DaVinci Resolve
---   2. Go to the Fusion page
---   3. Open the scripting console (Script > Show Console  or  Shift+Cmd+C)
---   4. Drag this file onto the console window
---   The installer runs automatically and shows a result dialog.
-
-local SCRIPT_NAME = "MarkerPull.py"
-local is_windows   = package.config:sub(1,1) == "\\"
-
--- ---- Paths ----
-
-local function get_install_dir()
-    -- Ask Fusion where it expects Utility scripts — most reliable across versions and platforms
-    local fusion_obj = fu or fusion
-    if fusion_obj then
-        local mapped = fusion_obj:MapPath("Scripts:Utility")
-        if mapped and mapped ~= "" then
-            return mapped:gsub("[/\\]$", "")
-        end
-    end
-    -- Fallback for safety
-    if is_windows then
-        local appdata = os.getenv("APPDATA") or ""
-        return appdata .. "\\Blackmagic Design\\DaVinci Resolve\\Fusion\\Scripts\\Utility"
-    else
-        local home = os.getenv("HOME") or ""
-        return home .. "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility"
-    end
-end
-
--- ---- Helpers ----
-
-local function mkdir_p(path)
-    if is_windows then
-        os.execute('mkdir "' .. path .. '" 2>nul')
-    else
-        os.execute('mkdir -p "' .. path .. '"')
-    end
-end
-
-local function exec_ok(cmd)
-    local r = os.execute(cmd)
-    -- Lua 5.1 (LuaJIT): returns integer exit code; Lua 5.2+: returns bool
-    if type(r) == "boolean" then return r end
-    return r == 0
-end
-
--- ---- wavinfo installer ----
-
-local function try_install_wavinfo()
-    if is_windows then
-        for _, cmd in ipairs({
-            "py -m pip install --quiet wavinfo",
-            "python3 -m pip install --quiet wavinfo",
-            "python -m pip install --quiet wavinfo",
-        }) do
-            if exec_ok(cmd) then return true, nil end
-        end
-        return false, "py -m pip install wavinfo"
-    else
-        -- Each entry: { path, extra_flag_or_nil }
-        -- extra_flag is needed for Homebrew / system Pythons (PEP 668)
-        local candidates = {
-            { "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13", nil },
-            { "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12", nil },
-            { "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11", nil },
-            { "/Library/Frameworks/Python.framework/Versions/3.10/bin/python3.10", nil },
-            { "/opt/homebrew/bin/python3", "--break-system-packages" },
-            { "/usr/local/bin/python3",    "--break-system-packages" },
-            { "/usr/bin/python3",          "--break-system-packages" },
-        }
-        local first_found_py  = nil
-        local first_found_flag = nil
-        for _, entry in ipairs(candidates) do
-            local py, flag = entry[1], entry[2]
-            local probe = io.open(py, "r")
-            if probe then
-                probe:close()
-                if not first_found_py then
-                    first_found_py   = py
-                    first_found_flag = flag
-                end
-                local install_cmd = '"' .. py .. '" -m pip install --quiet '
-                    .. (flag and (flag .. ' ') or '') .. 'wavinfo'
-                if exec_ok(install_cmd) then return true, nil end
-            end
-        end
-        -- Build the manual command for the first Python we found
-        if first_found_py then
-            local display = first_found_py .. ' -m pip install '
-                .. (first_found_flag and (first_found_flag .. ' ') or '') .. 'wavinfo'
-            return false, display
-        end
-        return false, "python3 -m pip install --break-system-packages wavinfo"
-    end
-end
-
--- ---- Embedded script ----
-
-local MARKERPULL_CONTENT = %%OPEN%%
-%%CONTENT%%
-%%CLOSE%%
-
--- ---- Install ----
-
-local install_dir = get_install_dir()
-mkdir_p(install_dir)
-
-local sep  = is_windows and "\\" or "/"
-local dest = install_dir .. sep .. SCRIPT_NAME
-
-local ok, err_msg, python_found, wavinfo_ok, pip_cmd
-
-local fh, ferr = io.open(dest, "w")
-if not fh then
-    ok      = false
-    err_msg = "Kunne ikke skrive til:\n" .. dest .. "\n\n" .. (ferr or "Ukjent feil")
-else
-    fh:write(MARKERPULL_CONTENT)
-    fh:close()
-    ok = true
-
-    -- Check for Python Framework install (required by Resolve — Homebrew Python not enough)
-    python_found = false
-    if is_windows then
-        python_found = exec_ok("py --version") or exec_ok("python3 --version") or exec_ok("python --version")
-    else
-        for _, py in ipairs({
-            "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13",
-            "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12",
-            "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11",
-            "/Library/Frameworks/Python.framework/Versions/3.10/bin/python3.10",
-        }) do
-            local probe = io.open(py, "r")
-            if probe then probe:close(); python_found = true; break end
-        end
-    end
-
-    if python_found then
-        wavinfo_ok, pip_cmd = try_install_wavinfo()
-    end
-end
-
--- ---- Result dialog ----
-
-local py_install_cmd
-if is_windows then
-    py_install_cmd = "winget install Python.Python.3.13"
-else
-    py_install_cmd = "curl -Lo ~/Downloads/python3.pkg https://www.python.org/ftp/python/3.13.3/python-3.13.3-macos11.pkg && open ~/Downloads/python3.pkg"
-end
-
-local msg
-if not ok then
-    msg = "Installasjon feilet:\n\n" .. err_msg
-elseif not python_found then
-    msg = "MarkerPull er kopiert, men Python mangler.\n\nDaVinci Resolve krever Python installert fra\npython.org — Homebrew Python fungerer ikke.\n\nInstaller Python 3.13 fra python.org og restart Resolve."
-elseif wavinfo_ok then
-    msg = "MarkerPull er installert!\n\nStart DaVinci Resolve pa nytt og finn\nscriptet under:\nWorkspace -> Scripts -> Utility -> MarkerPull"
-else
-    msg = "MarkerPull er kopiert til Resolve.\n\nwavinfo ma installeres manuelt.\nAapne terminalen og kjor:\n\n"
-        .. pip_cmd
-        .. "\n\nDeretter: restart Resolve og kjor\nWorkspace -> Scripts -> Utility -> MarkerPull"
-end
-
-local fusion_obj = fu or fusion
-local ui   = fusion_obj.UIManager
-local disp = bmd.UIDispatcher(ui)
-
-local btn_row = {}
-if ok and not python_found then
-    table.insert(btn_row, ui:Button({ ID = "OpenPyBtn",  Text = "Aapne python.org", Weight = 1 }))
-    table.insert(btn_row, ui:Button({ ID = "CopyPyBtn",  Text = "Kopier kommando",  Weight = 1 }))
-elseif ok and not wavinfo_ok then
-    table.insert(btn_row, ui:Button({ ID = "CopyBtn",    Text = "Kopier kommando",  Weight = 1 }))
-end
-if ok then
-    table.insert(btn_row, ui:Button({ ID = "UninstallBtn", Text = "Avinstaller", Weight = 0 }))
-end
-table.insert(btn_row, ui:Button({ ID = "OkBtn", Text = "OK", Weight = 0 }))
-
-local dlg = disp:AddWindow(
-    { WindowTitle = "MarkerPull Setup", ID = "SetupWin", Geometry = {200, 200, 560, 320} },
-    {
-        ui:VGroup({ Spacing = 10, Weight = 1 }, {
-            ui:Label({ ID = "Msg", Text = msg, Weight = 1 }),
-            ui:HGroup({ Spacing = 6, Weight = 0 }, btn_row),
-        }),
-    }
-)
-
-local itm = dlg:GetItems()
-
-function dlg.On.SetupWin.Close(ev) disp:ExitLoop() end
-function dlg.On.OkBtn.Clicked(ev)  disp:ExitLoop() end
-
-if ok and not python_found then
-    function dlg.On.OpenPyBtn.Clicked(ev)
-        if is_windows then
-            os.execute('start https://www.python.org/downloads/')
-        else
-            os.execute('open "https://www.python.org/downloads/"')
-        end
-    end
-    function dlg.On.CopyPyBtn.Clicked(ev)
-        if is_windows then
-            os.execute('echo ' .. py_install_cmd .. ' | clip')
-        else
-            os.execute("echo '" .. py_install_cmd .. "' | pbcopy")
-        end
-        itm["CopyPyBtn"].Text = "Kopiert!"
-    end
-end
-
-if ok and not wavinfo_ok and pip_cmd then
-    function dlg.On.CopyBtn.Clicked(ev)
-        if is_windows then
-            os.execute('echo ' .. pip_cmd .. ' | clip')
-        else
-            os.execute("echo '" .. pip_cmd .. "' | pbcopy")
-        end
-        itm["CopyBtn"].Text = "Kopiert!"
-    end
-end
-
-if ok then
-    function dlg.On.UninstallBtn.Clicked(ev)
-        local removed = os.remove(dest)
-        if removed then
-            itm["Msg"].Text = "MarkerPull er avinstallert."
-            itm["UninstallBtn"].Enabled = false
-        else
-            itm["Msg"].Text = "Fjerning feilet. Slett manuelt:\n" .. dest
-        end
-    end
-end
-
-dlg:Show()
-disp:RunLoop()
-dlg:Hide()
-"""
+# Må være identisk med M.hash i setup_template.lua.
+_P1, _M1 = 31, 2147483629
+_P2, _M2 = 131, 2147483587
 
 
-def main():
-    with open(SRC_PATH, encoding="utf-8") as f:
-        py_content = f.read()
+def payload_hash(data):
+    """To polynomiske hasher (mod primtall) som Lua 5.1 kan regne eksakt med doubles."""
+    h1 = 0
+    h2 = 0
+    for b in data:
+        h1 = (h1 * _P1 + b) % _M1
+        h2 = (h2 * _P2 + b) % _M2
+    return "%08x%08x" % (h1, h2)
 
-    if "]=]" in py_content:
-        open_str, close_str = "[==[", "]==]"
-    else:
-        open_str, close_str = "[=[", "]=]"
 
-    lua = (LUA_TEMPLATE
-           .replace("%%OPEN%%", open_str)
-           .replace("%%CLOSE%%", close_str)
-           .replace("%%CONTENT%%", py_content))
+def long_string_level(content):
+    level = 1
+    while ("]" + "=" * level + "]") in content:
+        level += 1
+    return level
 
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
+
+def read_source():
+    with open(SRC_PATH, "rb") as f:
+        data = f.read()
+    if b"\r" in data:
+        raise SystemExit("src/MarkerPull.py inneholder CR; Lua long strings normaliserer linjeslutt.")
+    data.decode("utf-8")  # må være gyldig UTF-8
+    return data
+
+
+def source_version(data):
+    m = re.search(rb'^MARKERPULL_VERSION = "([^"]+)"', data, re.M)
+    if not m:
+        raise SystemExit("Fant ikke MARKERPULL_VERSION i kilden.")
+    return m.group(1).decode("ascii")
+
+
+def load_known():
+    if not os.path.exists(KNOWN_PATH):
+        return []
+    with open(KNOWN_PATH, encoding="utf-8") as f:
+        return json.load(f)["payloads"]
+
+
+def lua_quote(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def build_lua(src_bytes, known):
+    content = src_bytes.decode("utf-8")
+    level = long_string_level(content)
+    open_s, close_s = "[" + "=" * level + "[", "]" + "=" * level + "]"
+    current_hash = payload_hash(src_bytes)
+    entries = {}
+    for k in known:
+        entries.setdefault(k["hash"], k["label"])
+    entries[current_hash] = f"denne versjonen ({source_version(src_bytes)})"
+    known_lua = "\n".join(
+        f"    [{lua_quote(h)}] = {lua_quote(label)}," for h, label in sorted(entries.items()))
+    with open(TEMPLATE_PATH, encoding="utf-8") as f:
+        template = f.read()
+    # Den første linjeskiftet etter åpningsklammen hoppes over av Lua, slik at
+    # payload blir nøyaktig lik kildefilen.
+    payload_lua = open_s + "\n" + content + close_s
+    out = (template
+           .replace("%%VERSION%%", source_version(src_bytes))
+           .replace("%%PAYLOAD_HASH%%", current_hash)
+           .replace("%%KNOWN_HASHES%%", known_lua)
+           .replace("%%PAYLOAD%%", payload_lua))
+    return out.encode("utf-8"), level, current_hash
+
+
+def refresh_known():
+    """Hashes for alle historiske varianter av MarkerPull.py som kan være installert."""
+    log = subprocess.run(["git", "-C", REPO_DIR, "log", "--format=%H %h %ad", "--date=short",
+                          "--", "src/MarkerPull.py"], check=True, capture_output=True, text=True)
+    current = payload_hash(read_source())
+    payloads = []
+    seen = set()
+    for line in log.stdout.splitlines():
+        full, short, date = line.split()
+        blob = subprocess.run(["git", "-C", REPO_DIR, "show", f"{full}:src/MarkerPull.py"],
+                              capture_output=True)
+        if blob.returncode != 0:
+            continue
+        data = blob.stdout
+        variants = [
+            ("kildefil", data),
+            # Tidligere generator la til en ekstra linjeskift før lukkeklammen.
+            ("installer", data + b"\n"),
+        ]
+        for name, v in list(variants):
+            variants.append((name + " CRLF", v.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")))
+        for name, v in variants:
+            h = payload_hash(v)
+            if h in seen or h == current:
+                continue
+            seen.add(h)
+            payloads.append({"hash": h, "label": f"MarkerPull {short} ({date}, {name})"})
+    with open(KNOWN_PATH, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"note": "Generert av build_setup.py --refresh-known. Kjente, uendrede "
+                           "MarkerPull-payloads som installereren kan oppgradere trygt.",
+                   "payloads": payloads}, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    print(f"Skrev {len(payloads)} kjente payloads til {KNOWN_PATH}")
+
+
+def main(argv):
+    if argv[:1] == ["--refresh-known"]:
+        refresh_known()
+        return 0
+    src = read_source()
+    lua, level, h = build_lua(src, load_known())
+    with open(OUT_PATH, "wb") as f:
         f.write(lua)
-
     print(f"Generated: {OUT_PATH}")
-    print(f"  {len(py_content):,} bytes of MarkerPull.py embedded")
-    print(f"  Lua long string level: {open_str}")
+    print(f"  {len(src):,} bytes of MarkerPull.py embedded (hash {h})")
+    print(f"  Lua long string level: {level}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))
