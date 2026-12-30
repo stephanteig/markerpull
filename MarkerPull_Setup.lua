@@ -1,5 +1,5 @@
 -- MarkerPull_Setup.lua  (generert av scripts/build_setup.py; ikke rediger manuelt)
--- Selvstendig installer for MarkerPull 2.1.0
+-- Selvstendig installer for MarkerPull 2.1.1
 --
 -- BRUK:
 --   1. Åpne DaVinci Resolve og gå til Fusion-siden
@@ -14,8 +14,8 @@
 
 local M = {}
 M.SCRIPT_NAME = "MarkerPull.py"
-M.VERSION = "2.1.0"
-M.PAYLOAD_HASH = "3d3513df32b608f9"
+M.VERSION = "2.1.1"
+M.PAYLOAD_HASH = "608da2746b29e0c2"
 M.BACKUP_DIR_NAME = "MarkerPull Backups"
 M.KNOWN_HASHES = {
     ["017a9022554121ba"] = "MarkerPull fd13ed7 (2026-05-06, installer)",
@@ -41,6 +41,7 @@ M.KNOWN_HASHES = {
     ["2528bd38418024fc"] = "MarkerPull bbc3e74 (2026-12-30, kildefil CRLF)",
     ["25f7cdb160f2dff0"] = "MarkerPull 3e6d6af (2026-05-06, kildefil)",
     ["28aedd221c233645"] = "MarkerPull 7c5448b (2026-05-11, kildefil CRLF)",
+    ["296a66ee418ed327"] = "MarkerPull cfa3814 (2026-12-30, kildefil CRLF)",
     ["2bb80add0e963fd9"] = "MarkerPull 7c5448b (2026-05-11, kildefil)",
     ["2e817d8544a61d89"] = "MarkerPull d9f8b73 (2026-05-06, kildefil CRLF)",
     ["3030efdc5cc1d143"] = "MarkerPull 62ce314 (2026-05-06, installer)",
@@ -52,7 +53,7 @@ M.KNOWN_HASHES = {
     ["387989947cf76d4d"] = "MarkerPull 0231006 (2026-05-06, kildefil)",
     ["397782d620d3d3b1"] = "MarkerPull 5d8d335 (2026-05-06, installer)",
     ["3b887f852d3d2e60"] = "MarkerPull 3e6d6af (2026-05-06, kildefil CRLF)",
-    ["3d3513df32b608f9"] = "denne versjonen (2.1.0)",
+    ["3d3513df32b608f9"] = "MarkerPull cfa3814 (2026-12-30, kildefil)",
     ["3e450f50400a3a0a"] = "MarkerPull d9f8b73 (2026-05-06, kildefil)",
     ["3fca0c715e0d576d"] = "MarkerPull 5d8d335 (2026-05-06, kildefil)",
     ["42bc7c034ed89e92"] = "MarkerPull fbf21e0 (2026-05-06, kildefil CRLF)",
@@ -72,10 +73,12 @@ M.KNOWN_HASHES = {
     ["57188d3a1a491eaa"] = "MarkerPull 62ce314 (2026-05-06, kildefil CRLF)",
     ["5a4834a90a0c97dd"] = "MarkerPull 221f3c9 (2026-05-06, installer CRLF)",
     ["5ce82f3c53a81c94"] = "MarkerPull 44c0cdc (2026-05-06, installer)",
+    ["608da2746b29e0c2"] = "denne versjonen (2.1.1)",
     ["60a7b70d0d94266c"] = "MarkerPull 7f7362b (2026-05-06, installer CRLF)",
     ["61d811a01688ea90"] = "MarkerPull fd13ed7 (2026-05-06, kildefil CRLF)",
     ["66d9aba168c65e42"] = "MarkerPull 7fbf332 (2026-12-09, installer CRLF)",
     ["67145ba353d16805"] = "MarkerPull c6adb91 (2026-05-06, installer)",
+    ["696d69157326a39c"] = "MarkerPull cfa3814 (2026-12-30, installer)",
     ["6c866e8d7bd0d315"] = "MarkerPull 7f7362b (2026-05-06, kildefil)",
     ["6d8968a650ecbb6d"] = "MarkerPull c6adb91 (2026-05-06, kildefil CRLF)",
     ["6fe722fe3d6ba97f"] = "MarkerPull 7fbf332 (2026-12-09, installer)",
@@ -84,6 +87,7 @@ M.KNOWN_HASHES = {
     ["732a58ce0f9be05f"] = "MarkerPull 62ce314 (2026-05-06, installer CRLF)",
     ["783df9fe1ca0a7cd"] = "MarkerPull 7f7362b (2026-05-06, kildefil CRLF)",
     ["7841539f39a4b284"] = "MarkerPull 1c85e87 (2026-05-06, kildefil)",
+    ["786c7c0d2f50d651"] = "MarkerPull cfa3814 (2026-12-30, installer CRLF)",
     ["7b66d4fc1a4f6d3e"] = "MarkerPull 3e6d6af (2026-05-06, installer CRLF)",
     ["7c5a1aab20b448fa"] = "MarkerPull eccd0ba (2026-05-06, kildefil)",
     ["7dee6577573773e6"] = "MarkerPull bbc3e74 (2026-12-30, installer CRLF)",
@@ -112,7 +116,7 @@ import sys
 import time
 from fractions import Fraction
 
-MARKERPULL_VERSION = "2.1.0"
+MARKERPULL_VERSION = "2.1.1"
 MARKER_COLOR = "Blue"
 TAG_PREFIX = "markerpull/1"
 WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
@@ -690,7 +694,7 @@ def scan_context(resolve):
                 track=track,
                 start=_value(item, "GetStart"),
                 duration=_value(item, "GetDuration"),
-                left_offset=_value(item, "GetLeftOffset"),
+                left_offset=_value(item, "GetLeftOffset", True),  # med subframes
                 source_start=_value(item, "GetSourceStartFrame"),
                 speed=read_speed(item),
             ))
@@ -841,6 +845,20 @@ def _source_upper_bound(result, fps):
     return Fraction(result.frame_count) * fps / result.cues[0].sample_rate if result.cues else None
 
 
+def _source_start_matches(source_start, left, tl_fps, clip_fps_raw):
+    """Krysskontroll av venstre trim (timeline-FPS) mot GetSourceStartFrame (klipp-FPS).
+
+    Resolve runder kildeframen ned, også når flyttall gir 57,999… for frame 58
+    (målt i 21.2.0.6: 2,32 s ved 25 fps gir 57). Inntil én frame lavere godtas derfor,
+    aldri høyere. Verdien brukes bare som kontroll, ikke til å beregne markørframes.
+    """
+    if not isinstance(source_start, (int, float)) or isinstance(source_start, bool):
+        return True  # ingen verdi å kontrollere mot
+    clip_fps = parse_fps(clip_fps_raw)[0] or tl_fps
+    expected = left * clip_fps / tl_fps
+    return expected - 1 <= source_start <= expected
+
+
 def build_plan(snap, cue_cache, selected_paths, include_instances=False, profile=None,
                profile_lookup=get_profile):
     """Bygg en skrivefri plan. Leser markører, skriver ingenting."""
@@ -939,12 +957,12 @@ def build_plan(snap, cue_cache, selected_paths, include_instances=False, profile
                 if not isinstance(left, (int, float)) or isinstance(left, bool):
                     ip.blocked = "trim_unknown"
                     continue
-                if float(left) != int(left):
+                if abs(left - round(left)) > 1e-3:
                     ip.blocked = "subframe_trim"
+                    ip.blocked_detail = f"left={left}"
                     continue
-                left = int(left)
-                if isinstance(inst.source_start, (int, float)) and not isinstance(inst.source_start, bool) \
-                        and int(inst.source_start) != left:
+                left = int(round(left))
+                if not _source_start_matches(inst.source_start, left, tl_fps, target.clip_fps_raw):
                     ip.blocked = "trim_conflict"
                     ip.blocked_detail = f"left={left}, source_start={inst.source_start}"
                     continue

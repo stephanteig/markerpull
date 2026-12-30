@@ -12,6 +12,7 @@ Målt 30. desember 2026 på macOS arm64 i det isolerte prosjektet `MarkerPull_TE
 | Opptatt frame | `AddMarker` returnerer `False`, og eksisterende markør beholdes |
 | Hastighet | `GetProperty("Speed")` returnerer `False` for lydklipp. `GetSpeed()["Percentage"]` gir riktig verdi (100 og 50 målt) |
 | Kildeframes | `GetSourceStartFrame()` bruker klipp-FPS, `GetLeftOffset()` bruker timeline-FPS |
+| Avrunding av kildeframe | Lest 30. desember 2026 fra et ekte 25 fps-prosjekt, uten skriving: `GetLeftOffset(True)` 58.0 og `GetSourceStartTime()` 2.32 s, men `GetSourceStartFrame()` 57. Verdien rundes ned etter flyttallsregning (2.32 × 25 = 57.999…) |
 
 ## Ende til ende med MarkerPull-kjernen
 
@@ -20,6 +21,8 @@ Målt 30. desember 2026 på macOS arm64 i det isolerte prosjektet `MarkerPull_TE
 ## Import fra dialogen
 
 Bekreftet manuelt av bruker 30. desember 2026: import via MarkerPull-vinduet med en testlydfil i et 25 fps-prosjekt fungerte som forventet.
+
+Bekreftet manuelt av bruker 30. desember 2026 med 2.1.1: markører på tidslinjeklipp med 58 frames venstre trim (der Resolve oppgir kildeframe 57) traff riktig sted i et 25 fps-prosjekt.
 
 ## Ikke målt
 

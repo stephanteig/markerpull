@@ -2,11 +2,11 @@
 
 Utility-script for DaVinci Resolve Studio som leser WAV cue points (for eksempel fra Røde Caster Pro) og legger dem inn som markører på Media Pool-klippene i aktiv tidslinje.
 
-## Status for 2.1.0
+## Status for 2.1.1
 
 Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplisitt filvalg, bevaring av eksisterende markører og trygg installer. **Skriving er åpen for Resolve Studio 21.2.0.6 og sperret for versjoner der markørplasseringen ikke er målt** (se [Fase 0](#fase-0-måling-før-skriving-åpnes)). For umålte versjoner viser MarkerPull forhåndsvisning med beregnede frames merket «hypotese», men knappen Importer forblir deaktivert.
 
-2.1.0 har nytt vindu. Lesing, beregning og skriving av markører er uendret fra 2.0.0.
+2.1.0 har nytt vindu. Lesing, beregning og skriving av markører er uendret fra 2.0.0. 2.1.1 retter at trimmede tidslinjeklipp ble blokkert når Resolve rundet kildeframen ned.
 
 | Område | Status |
 |---|---|
@@ -78,7 +78,7 @@ Statusmerket øverst til høyre viser om MarkerPull er klar. **Detaljer** viser 
 
 ### Forekomstmodus (tidslinjeklipp)
 
-Avkrysningen «Også klipp som allerede ligger på tidslinjen» planlegger i tillegg markører på hver tidslinjeforekomst (`TimelineItem.AddMarker`) for cues innenfor klippets synlige del. Frame regnes fra kildestart i timeline-FPS. Bruk den når klippene allerede ligger på tidslinjen: Media Pool-markører vises bare på klipp som legges inn etterpå. Modusen er av som standard. Annen hastighet enn 100 %, subframe-trim og uenighet mellom `GetLeftOffset` og `GetSourceStartFrame` blokkerer forekomsten.
+Avkrysningen «Også klipp som allerede ligger på tidslinjen» planlegger i tillegg markører på hver tidslinjeforekomst (`TimelineItem.AddMarker`) for cues innenfor klippets synlige del. Frame regnes fra kildestart i timeline-FPS. Bruk den når klippene allerede ligger på tidslinjen: Media Pool-markører vises bare på klipp som legges inn etterpå. Modusen er av som standard. Annen hastighet enn 100 %, subframe-trim og uenighet mellom `GetLeftOffset` og `GetSourceStartFrame` blokkerer forekomsten. Resolve runder kildeframen ned, så inntil én frame lavere verdi godtas.
 
 ## Migrering fra tidligere versjon
 
