@@ -20,7 +20,7 @@
 - `MediaPoolItem`/`TimelineItem.AddMarker(frameId, color, name, note, duration, customData)` returnerer bool. Bare `True` teller som suksess.
 - `GetMarkers()` → `{frame: {color, duration, note, name, customData}}`. Ugyldig svar blokkerer målet.
 - `MediaPoolItem.GetUniqueId()` er målidentitet. `TimelineItem.GetUniqueId()` for forekomster. Samme mål på flere spor dedupliseres; ulike Media Pool-ID-er med samme sti får hvert sitt sett.
-- `GetLeftOffset()` er venstre trim i tidslinjeframes; `GetSourceStartFrame()` brukes som krysskontroll.
+- `GetLeftOffset(True)` er venstre trim i tidslinjeframes med subframes. `GetSourceStartFrame()` (klipp-FPS) er bare krysskontroll og rundes ned av Resolve: 2,32 s ved 25 fps gir 57, ikke 58. Se `_source_start_matches`.
 - Historikk for forekomstplassering: `3e6d6af` (lagt til), `5d8d335` (minus venstre offset), `d9f8b73` (absolutt), `7c5448b` (tilbake til klipprelativ), `b3cbd6f` (separate FPS-kilder). Målt i 21.2.0.6: frame regnes fra kildestart i timeline-FPS, uten fratrekk av venstre trim. Media Pool bruker klipp-FPS.
 - `GetProperty("Speed")` gir `False` for lydklipp; bruk `GetSpeed()["Percentage"]`.
 

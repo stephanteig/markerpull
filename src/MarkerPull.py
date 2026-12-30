@@ -20,7 +20,7 @@ import sys
 import time
 from fractions import Fraction
 
-MARKERPULL_VERSION = "2.1.0"
+MARKERPULL_VERSION = "2.1.1"
 MARKER_COLOR = "Blue"
 TAG_PREFIX = "markerpull/1"
 WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
@@ -598,7 +598,7 @@ def scan_context(resolve):
                 track=track,
                 start=_value(item, "GetStart"),
                 duration=_value(item, "GetDuration"),
-                left_offset=_value(item, "GetLeftOffset"),
+                left_offset=_value(item, "GetLeftOffset", True),  # med subframes
                 source_start=_value(item, "GetSourceStartFrame"),
                 speed=read_speed(item),
             ))
@@ -749,6 +749,20 @@ def _source_upper_bound(result, fps):
     return Fraction(result.frame_count) * fps / result.cues[0].sample_rate if result.cues else None
 
 
+def _source_start_matches(source_start, left, tl_fps, clip_fps_raw):
+    """Krysskontroll av venstre trim (timeline-FPS) mot GetSourceStartFrame (klipp-FPS).
+
+    Resolve runder kildeframen ned, også når flyttall gir 57,999… for frame 58
+    (målt i 21.2.0.6: 2,32 s ved 25 fps gir 57). Inntil én frame lavere godtas derfor,
+    aldri høyere. Verdien brukes bare som kontroll, ikke til å beregne markørframes.
+    """
+    if not isinstance(source_start, (int, float)) or isinstance(source_start, bool):
+        return True  # ingen verdi å kontrollere mot
+    clip_fps = parse_fps(clip_fps_raw)[0] or tl_fps
+    expected = left * clip_fps / tl_fps
+    return expected - 1 <= source_start <= expected
+
+
 def build_plan(snap, cue_cache, selected_paths, include_instances=False, profile=None,
                profile_lookup=get_profile):
     """Bygg en skrivefri plan. Leser markører, skriver ingenting."""
@@ -847,12 +861,12 @@ def build_plan(snap, cue_cache, selected_paths, include_instances=False, profile
                 if not isinstance(left, (int, float)) or isinstance(left, bool):
                     ip.blocked = "trim_unknown"
                     continue
-                if float(left) != int(left):
+                if abs(left - round(left)) > 1e-3:
                     ip.blocked = "subframe_trim"
+                    ip.blocked_detail = f"left={left}"
                     continue
-                left = int(left)
-                if isinstance(inst.source_start, (int, float)) and not isinstance(inst.source_start, bool) \
-                        and int(inst.source_start) != left:
+                left = int(round(left))
+                if not _source_start_matches(inst.source_start, left, tl_fps, target.clip_fps_raw):
                     ip.blocked = "trim_conflict"
                     ip.blocked_detail = f"left={left}, source_start={inst.source_start}"
                     continue

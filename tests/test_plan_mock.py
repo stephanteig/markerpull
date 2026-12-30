@@ -437,6 +437,37 @@ class InstanceModeTests(Base):
         blocked = [t.blocked for t in self.preview(True).targets if t.kind == "instance"]
         self.assertEqual(blocked, ["trim_conflict", "subframe_trim"])
 
+    def test_source_start_rounded_down_is_not_a_conflict(self):
+        # Målt i Resolve 21.2.0.6: trim 58 (2,32 s ved 25 fps) rapporteres som kildeframe 57
+        p = self.world.file("a.wav", [cue(1, 48000 * 2), cue(2, 58 * 1920), cue(3, 48000 * 20)])
+        ti = fr.FakeTimelineItem("TI-1", fr.FakeMediaPoolItem("MPI-A", p), left=58.0, source_start=57)
+        self.make([[ti]])
+        plan = self.preview(True)
+        inst = [t for t in plan.targets if t.kind == "instance"][0]
+        self.assertIsNone(inst.blocked)
+        self.assertEqual([(c.frame, c.status) for c in inst.candidates],
+                         [(50, "out_of_bounds"), (58, "pending"), (500, "pending")])
+        mp.execute_plan(plan, self.resolve)
+        self.assertEqual(sorted(ti.markers), [58, 500])
+
+    def test_source_start_tolerance_is_one_sided(self):
+        p = self.world.file("a.wav", [cue(1, 48000 * 10)])
+        mpi = fr.FakeMediaPoolItem("MPI-A", p)
+        starts = (56, 57, 58, 59)
+        self.make([[fr.FakeTimelineItem(f"TI-{n}", mpi, left=58, source_start=n) for n in starts]])
+        blocked = [t.blocked for t in self.preview(True).targets if t.kind == "instance"]
+        self.assertEqual(blocked, ["trim_conflict", None, None, "trim_conflict"])
+
+    def test_source_start_uses_clip_fps(self):
+        # 2 s trim: 50 frames i en 25 fps tidslinje, 48 i et klipp med 24 fps
+        p = self.world.file("a.wav", [cue(1, 48000 * 10)])
+        mpi = fr.FakeMediaPoolItem("MPI-A", p, fps="24")
+        self.make([[fr.FakeTimelineItem("TI-1", mpi, left=50, source_start=48),
+                    fr.FakeTimelineItem("TI-2", mpi, left=50, source_start=50)]],
+                  project_fps="24", timeline_fps="25")
+        blocked = [t.blocked for t in self.preview(True).targets if t.kind == "instance"]
+        self.assertEqual(blocked, [None, "trim_conflict"])
+
     def test_instance_mode_off_by_default(self):
         p = self.world.file("a.wav", [cue(1, 48000)])
         mpi = fr.FakeMediaPoolItem("MPI-A", p)
