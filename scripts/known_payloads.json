@@ -2,6 +2,22 @@
  "note": "Generert av build_setup.py --refresh-known. Kjente, uendrede MarkerPull-payloads som installereren kan oppgradere trygt.",
  "payloads": [
   {
+   "hash": "208353b118e57680",
+   "label": "MarkerPull 7fbf332 (2026-12-09, kildefil)"
+  },
+  {
+   "hash": "6fe722fe3d6ba97f",
+   "label": "MarkerPull 7fbf332 (2026-12-09, installer)"
+  },
+  {
+   "hash": "362f1c6211cf68fa",
+   "label": "MarkerPull 7fbf332 (2026-12-09, kildefil CRLF)"
+  },
+  {
+   "hash": "66d9aba168c65e42",
+   "label": "MarkerPull 7fbf332 (2026-12-09, installer CRLF)"
+  },
+  {
    "hash": "157080291cf62316",
    "label": "MarkerPull b3cbd6f (2026-05-11, kildefil)"
   },

@@ -4,7 +4,7 @@
 - DaVinci Resolve Studio 21.2.0.6, macOS 26.6.2 arm64. Tidligere dokumentert utgangspunkt: Studio 20.2.3 Build 6.
 - Lokal python.org Python 3.13.14 med wavinfo 4.0.0 (`/Library/Frameworks/Python.framework/Versions/3.13`). Ingen Python 3.10 installert.
 - Innebygd `ResolvePython` 3.14.4 (Resolve 21.1+, uten pip) har ikke wavinfo.
-- **Ukjent:** hvilken Python Utility-menyen bruker. `sys.executable` kan være vertsprosessen; bruk `tools/phase0_probe.py` fra menyen.
+- Utility-menyen bruker python.org Python 3.13.14 (bekreftet i MarkerPull-vinduet 30. desember 2026).
 - Utility-mappe (bruker): `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility/MarkerPull.py`
   (Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility`).
 
@@ -12,7 +12,7 @@
 - Én installert Python-fil `src/MarkerPull.py` med importérbar kjerne og tynne adaptere:
   WAV-lesing (`read_wav_cues`, `CueCache`) → skrivefri skanning (`scan_context`) → skrivefri plan (`build_plan`) → utføring med fersk kontroll (`execute_plan`) → UIManager (`run_ui`).
 - Import av modulen gjør ingen Resolve-kall. Utility-menyen kjører filen med `fusion`/`bmd`/`resolve` som globale navn; da åpnes dialogen. `python3 src/MarkerPull.py [--diagnose | --read-wav FIL]` er skrivefri CLI.
-- `VERIFIED_PROFILES` er Fase 0-registeret. Tomt register = skriving sperret, forhåndsvisning merket «hypotese».
+- `VERIFIED_PROFILES` er Fase 0-registeret. Versjoner uten oppføring = skriving sperret, forhåndsvisning merket «hypotese». 21.2.0.6 er målt, se `docs/fase0-21.2.0.6.md`.
 - Installer: `scripts/build_setup.py` + `scripts/setup_template.lua` → `MarkerPull_Setup.lua`. Rediger aldri den genererte filen. `scripts/known_payloads.json` lister kjente eldre payloads (oppdateres med `--refresh-known`).
 - Fase 0-verktøy: `tools/make_test_wav.py` (syntetisk WAV) og `tools/phase0_probe.py` (måling fra Utility-menyen).
 
@@ -21,7 +21,8 @@
 - `GetMarkers()` → `{frame: {color, duration, note, name, customData}}`. Ugyldig svar blokkerer målet.
 - `MediaPoolItem.GetUniqueId()` er målidentitet. `TimelineItem.GetUniqueId()` for forekomster. Samme mål på flere spor dedupliseres; ulike Media Pool-ID-er med samme sti får hvert sitt sett.
 - `GetLeftOffset()` er venstre trim i tidslinjeframes; `GetSourceStartFrame()` brukes som krysskontroll.
-- Historikk for forekomstplassering: `3e6d6af` (lagt til), `5d8d335` (minus venstre offset), `d9f8b73` (absolutt), `7c5448b` (tilbake til klipprelativ), `b3cbd6f` (separate FPS-kilder). Ingen av disse er målt i duplikatprosjekt.
+- Historikk for forekomstplassering: `3e6d6af` (lagt til), `5d8d335` (minus venstre offset), `d9f8b73` (absolutt), `7c5448b` (tilbake til klipprelativ), `b3cbd6f` (separate FPS-kilder). Målt i 21.2.0.6: frame regnes fra kildestart i timeline-FPS, uten fratrekk av venstre trim. Media Pool bruker klipp-FPS.
+- `GetProperty("Speed")` gir `False` for lydklipp; bruk `GetSpeed()["Percentage"]`.
 
 ## UIManager-mønstre
 ```python

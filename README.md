@@ -4,25 +4,25 @@ Utility-script for DaVinci Resolve Studio som leser WAV cue points (for eksempel
 
 ## Status for 2.0.0-dev
 
-Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplisitt filvalg, bevaring av eksisterende markører og trygg installer. **Skriving er sperret inntil markørplasseringen er målt for den Resolve-versjonen som kjører** (se [Fase 0](#fase-0-måling-før-skriving-åpnes)). Før det viser MarkerPull forhåndsvisning med beregnede frames merket «hypotese», men knappen Importer forblir deaktivert.
+Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplisitt filvalg, bevaring av eksisterende markører og trygg installer. **Skriving er åpen for Resolve Studio 21.2.0.6 og sperret for versjoner der markørplasseringen ikke er målt** (se [Fase 0](#fase-0-måling-før-skriving-åpnes)). For umålte versjoner viser MarkerPull forhåndsvisning med beregnede frames merket «hypotese», men knappen Importer forblir deaktivert.
 
 | Område | Status |
 |---|---|
 | WAV-lesing, FPS-regning, plan, preflight, skriveutfall | Enhetstester og mock av Resolve-API bestått lokalt |
 | UIManager-dialog | Testet mot mock av UIManager. Ikke åpnet i Resolve ennå |
 | Installer (Lua) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper. Ikke kjørt i Resolve |
-| Markørplassering i Resolve | **Ikke målt.** Fase 0 gjenstår |
-| Hvilken Python Utility-menyen bruker | **Ikke bekreftet.** Fase 0 gjenstår |
+| Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
+| Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
 
 ## Kompatibilitet
 
 | Miljø | Status |
 |---|---|
-| macOS arm64, Resolve Studio 21.2.0.6 | Installert versjon lest skrivefritt. Utility-runtime og plassering ikke målt |
+| macOS arm64, Resolve Studio 21.2.0.6 | Utility-runtime og plassering målt ved 24 og 25 fps |
 | macOS Studio 20.2.3 Build 6 | Tidligere dokumentert utgangspunkt. Ikke testet med denne versjonen |
 | Windows Studio, macOS Free, Windows Free, Linux | Ikke verifisert |
 
-Resolve 21.1 og nyere har en innebygd Python 3.14 (`ResolvePython`) uten pip. Om Utility-menyen bruker den eller en python.org-installasjon er ikke bekreftet. På maskinen denne versjonen ble utviklet på finnes python.org Python 3.13 med wavinfo 4.0.0, mens `ResolvePython` 3.14.4 ikke har wavinfo. Hvis Utility viser seg å bruke `ResolvePython`, mangler wavinfo der i dag.
+Resolve 21.1 og nyere har en innebygd Python 3.14 (`ResolvePython`) uten pip. På maskinen denne versjonen ble utviklet på bruker Utility-menyen python.org Python 3.13.14 med wavinfo 4.0.0. Andre maskiner kan bruke en annen Python; MarkerPull-vinduet viser hvilken.
 
 ## Installasjon
 
@@ -74,7 +74,7 @@ På Windows (python.org, PowerShell) brukes tilsvarende `& '<sti til python.exe>
 
 ### Forekomstmodus (tidslinjeklipp)
 
-Avkrysningen «Også tidslinjeklipp» planlegger i tillegg markører på hver tidslinjeforekomst (`TimelineItem.AddMarker`) etter samme formel som forrige versjon (klipprelativ frame minus `GetLeftOffset()`). Modusen er av som standard og sperret for skriving inntil den er målt. Ukjent speed, subframe-trim og uenighet mellom `GetLeftOffset` og `GetSourceStartFrame` blokkerer forekomsten.
+Avkrysningen «Også tidslinjeklipp» planlegger i tillegg markører på hver tidslinjeforekomst (`TimelineItem.AddMarker`) for cues innenfor klippets synlige del. Frame regnes fra kildestart i timeline-FPS. Bruk den når klippene allerede ligger på tidslinjen: Media Pool-markører vises bare på klipp som legges inn etterpå. Modusen er av som standard. Annen hastighet enn 100 %, subframe-trim og uenighet mellom `GetLeftOffset` og `GetSourceStartFrame` blokkerer forekomsten.
 
 ## Migrering fra tidligere versjon
 

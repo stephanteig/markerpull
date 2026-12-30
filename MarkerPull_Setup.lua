@@ -1,5 +1,5 @@
 -- MarkerPull_Setup.lua  (generert av scripts/build_setup.py; ikke rediger manuelt)
--- Selvstendig installer for MarkerPull 2.0.0-dev
+-- Selvstendig installer for MarkerPull 2.0.0
 --
 -- BRUK:
 --   1. Åpne DaVinci Resolve og gå til Fusion-siden
@@ -14,8 +14,8 @@
 
 local M = {}
 M.SCRIPT_NAME = "MarkerPull.py"
-M.VERSION = "2.0.0-dev"
-M.PAYLOAD_HASH = "208353b118e57680"
+M.VERSION = "2.0.0"
+M.PAYLOAD_HASH = "1c6f488c66aee80e"
 M.BACKUP_DIR_NAME = "MarkerPull Backups"
 M.KNOWN_HASHES = {
     ["017a9022554121ba"] = "MarkerPull fd13ed7 (2026-05-06, installer)",
@@ -33,7 +33,8 @@ M.KNOWN_HASHES = {
     ["189f856051f3fb35"] = "MarkerPull b3cbd6f (2026-05-11, installer)",
     ["18a7e07a500a31c7"] = "MarkerPull b3cbd6f (2026-05-11, installer CRLF)",
     ["1901e9241c48af71"] = "MarkerPull 3e6d6af (2026-05-06, installer)",
-    ["208353b118e57680"] = "denne versjonen (2.0.0-dev)",
+    ["1c6f488c66aee80e"] = "denne versjonen (2.0.0)",
+    ["208353b118e57680"] = "MarkerPull 7fbf332 (2026-12-09, kildefil)",
     ["2415156946845d84"] = "MarkerPull 0231006 (2026-05-06, installer CRLF)",
     ["2447650b5bdc21cf"] = "MarkerPull 7f7362b (2026-05-06, installer)",
     ["25007089045250e8"] = "MarkerPull fbf21e0 (2026-05-06, installer)",
@@ -45,6 +46,7 @@ M.KNOWN_HASHES = {
     ["30d215c54d6a3da3"] = "MarkerPull c6adb91 (2026-05-06, installer CRLF)",
     ["338815f6220416e5"] = "MarkerPull 1c85e87 (2026-05-06, kildefil CRLF)",
     ["357447b01eba3e87"] = "MarkerPull 5d8d335 (2026-05-06, installer CRLF)",
+    ["362f1c6211cf68fa"] = "MarkerPull 7fbf332 (2026-12-09, kildefil CRLF)",
     ["386c34e2347480ea"] = "MarkerPull 7c5448b (2026-05-11, installer CRLF)",
     ["387989947cf76d4d"] = "MarkerPull 0231006 (2026-05-06, kildefil)",
     ["397782d620d3d3b1"] = "MarkerPull 5d8d335 (2026-05-06, installer)",
@@ -70,9 +72,11 @@ M.KNOWN_HASHES = {
     ["5ce82f3c53a81c94"] = "MarkerPull 44c0cdc (2026-05-06, installer)",
     ["60a7b70d0d94266c"] = "MarkerPull 7f7362b (2026-05-06, installer CRLF)",
     ["61d811a01688ea90"] = "MarkerPull fd13ed7 (2026-05-06, kildefil CRLF)",
+    ["66d9aba168c65e42"] = "MarkerPull 7fbf332 (2026-12-09, installer CRLF)",
     ["67145ba353d16805"] = "MarkerPull c6adb91 (2026-05-06, installer)",
     ["6c866e8d7bd0d315"] = "MarkerPull 7f7362b (2026-05-06, kildefil)",
     ["6d8968a650ecbb6d"] = "MarkerPull c6adb91 (2026-05-06, kildefil CRLF)",
+    ["6fe722fe3d6ba97f"] = "MarkerPull 7fbf332 (2026-12-09, installer)",
     ["71da8eb94427024e"] = "MarkerPull 1c85e87 (2026-05-06, installer CRLF)",
     ["732a58ce0f9be05f"] = "MarkerPull 62ce314 (2026-05-06, installer CRLF)",
     ["783df9fe1ca0a7cd"] = "MarkerPull 7f7362b (2026-05-06, kildefil CRLF)",
@@ -103,7 +107,7 @@ import sys
 import time
 from fractions import Fraction
 
-MARKERPULL_VERSION = "2.0.0-dev"
+MARKERPULL_VERSION = "2.0.0"
 MARKER_COLOR = "Blue"
 TAG_PREFIX = "markerpull/1"
 WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
@@ -112,20 +116,25 @@ WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
 # Fase 0-register
 # ---------------------------------------------------------------------------
 # Skriving tillates bare for Resolve-versjoner der plassering, mål-ID, grenser,
-# FPS-kilde og customData er målt i et isolert duplikatprosjekt. Registeret er
-# tomt til målingene foreligger (se README, «Fase 0»). Eksempel på oppføring:
-#
-# "21.2.0.6": {
-#     "mediapool": {"fps_source": "clip" | "project", "evidence": "<rapport>"},
-#     "custom_data_roundtrip": True,
-#     "instance": None | {"mapping": "clip_relative_left_offset", "evidence": "<rapport>"},
-# }
-VERIFIED_PROFILES = {}
+# FPS-kilde og customData er målt i et isolert testprosjekt (se README, «Fase 0»).
+# "mediapool.fps_source": "clip" | "project". "instance": None eller mapping
+# "source_absolute" (frame fra kildestart i timeline-FPS, uten fratrekk av trim).
+VERIFIED_PROFILES = {
+    "21.2.0.6": {
+        "mediapool": {"fps_source": "clip", "evidence": "docs/fase0-21.2.0.6.md"},
+        "custom_data_roundtrip": True,
+        "instance": {"mapping": "source_absolute", "evidence": "docs/fase0-21.2.0.6.md"},
+    },
+}
+INSTANCE_MAPPING = "source_absolute"
+
+MEDIAPOOL_ONLY_HINT = ("Merk: Media Pool-markører vises bare på klipp du legger på tidslinjen etterpå. "
+                       "Kryss av «Også tidslinjeklipp» for klipp som allerede ligger der.")
 
 # Hypotesen som brukes for skrivefri forhåndsvisning når versjonen ikke er målt.
-# Den tilsvarer dagens oppførsel (b3cbd6f): Media Pool bruker prosjekt-FPS,
-# forekomster bruker timeline-FPS klipprelativt minus GetLeftOffset() (7c5448b).
-HYPOTHESIS_MEDIAPOOL_FPS_SOURCE = "project"
+# Den følger målingen i 21.2.0.6: Media Pool bruker klipp-FPS, forekomster bruker
+# timeline-FPS regnet fra kildestart.
+HYPOTHESIS_MEDIAPOOL_FPS_SOURCE = "clip"
 
 # ---------------------------------------------------------------------------
 # Årsakskoder
@@ -598,6 +607,16 @@ def path_key(path):
     return os.path.normcase(os.path.normpath(path))
 
 
+def read_speed(item):
+    """Klippets hastighet i prosent, eller None. Målt i 21.2.0.6: GetSpeed() gir
+    {"Percentage": 100.0, ...}; GetProperty("Speed") gir False for lydklipp."""
+    ok, speed = _call(item, "GetSpeed")
+    value = speed.get("Percentage") if ok and isinstance(speed, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
 def scan_context(resolve):
     """Les aktivt prosjekt, tidslinje og WAV-mål. Ingen skrivende kall."""
     snap = ContextSnapshot()
@@ -663,7 +682,6 @@ def scan_context(resolve):
             instance_id = _text_id(_value(item, "GetUniqueId"))
             if instance_id and any(i.instance_id == instance_id for i in target.instances):
                 continue
-            ok_speed, speed = _call(item, "GetProperty", "Speed")
             target.instances.append(InstanceInfo(
                 item=item,
                 instance_id=instance_id,
@@ -672,7 +690,7 @@ def scan_context(resolve):
                 duration=_value(item, "GetDuration"),
                 left_offset=_value(item, "GetLeftOffset"),
                 source_start=_value(item, "GetSourceStartFrame"),
-                speed=speed if ok_speed else None,
+                speed=read_speed(item),
             ))
     snap.ok = True
     if not snap.targets:
@@ -778,16 +796,13 @@ def context_signature(snap, selected_paths, include_instances, fingerprints):
     )
 
 
-def _classify(cands, markers, trust_tags, upper_bound):
+def _classify(cands, markers, trust_tags, upper_bound, lower_bound=0):
     """Sett status på kandidater mot eksisterende markører. Muterer cands."""
     tags = index_tags(markers) if trust_tags else {}
     for cand in cands:
         if cand.status != "pending":
             continue
-        if upper_bound is not None and not (0 <= cand.frame < upper_bound):
-            cand.status = "out_of_bounds"
-            continue
-        if cand.frame < 0:
+        if cand.frame < lower_bound or (upper_bound is not None and cand.frame >= upper_bound):
             cand.status = "out_of_bounds"
             continue
         key = parse_tag(cand.tag)
@@ -851,6 +866,8 @@ def build_plan(snap, cue_cache, selected_paths, include_instances=False, profile
 
     mp_profile = (profile or {}).get("mediapool")
     inst_profile = (profile or {}).get("instance")
+    if inst_profile and inst_profile.get("mapping") != INSTANCE_MAPPING:
+        inst_profile = None  # ukjent mapping skal aldri åpne for skriving
     trust_tags = bool((profile or {}).get("custom_data_roundtrip"))
     plan.trust_tags = trust_tags
     project_fps, project_err, project_prov = parse_fps(snap.project_fps_raw)
@@ -957,10 +974,11 @@ def build_plan(snap, cue_cache, selected_paths, include_instances=False, profile
                         ip.candidates.append(Candidate(cue, None, None, tag, "invalid_cue",
                                                        "etter siste sample"))
                         continue
-                    _, exact = cue_to_frame(cue.sample_offset, cue.sample_rate, tl_fps)
-                    rel_exact = exact - left
-                    ip.candidates.append(Candidate(cue, nearest_frame(rel_exact), rel_exact, tag, "pending"))
-                _classify(ip.candidates, markers, trust_tags, Fraction(dur))
+                    # Målt: TimelineItem.AddMarker regner frame fra kildestart, ikke fra
+                    # trimpunktet. Bare cues innenfor den synlige delen tas med.
+                    frame, exact = cue_to_frame(cue.sample_offset, cue.sample_rate, tl_fps)
+                    ip.candidates.append(Candidate(cue, frame, exact, tag, "pending"))
+                _classify(ip.candidates, markers, trust_tags, left + Fraction(dur), left)
 
     plan.signature = context_signature(snap, set(selected), include_instances, fingerprints)
     return plan
@@ -1269,7 +1287,7 @@ def run_ui(resolve, fu, bmd_mod):
                 ui.Button({"ID": "ImportBtn", "Text": "Importer", "Weight": 1}),
             ]),
             ui.CheckBox({"ID": "InstancesChk", "Weight": 0,
-                         "Text": "Også tidslinjeklipp (forekomstmodus, krever verifisering)"}),
+                         "Text": "Også tidslinjeklipp (markører på klipp som allerede ligger på tidslinjen)"}),
             ui.Tree({"ID": "PreviewList", "Weight": 2, "RootIsDecorated": False,
                      "UniformRowHeights": True, "SortingEnabled": False,
                      "AlternatingRowColors": True}),
@@ -1416,7 +1434,8 @@ def run_ui(resolve, fu, bmd_mod):
             set_status("Skriving sperret: " + "; ".join(reason_text(r) for r in plan.reasons))
         elif plan.write_allowed:
             set_status(f"Forhåndsvisning klar: {plan.pending_count()} markør(er) kan opprettes. "
-                       "Ingenting er skrevet.")
+                       "Ingenting er skrevet."
+                       + ("" if plan.include_instances else "\n" + MEDIAPOOL_ONLY_HINT))
         else:
             reasons = sorted(set(t.write_blocked or t.blocked for t in plan.targets
                                  if t.write_blocked or t.blocked))

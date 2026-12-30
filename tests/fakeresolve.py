@@ -74,12 +74,13 @@ class FakeTimelineItem(object):
     def GetSourceStartFrame(self):
         return self.source_start
 
+    def GetSpeed(self):
+        if isinstance(self.speed, Exception):
+            raise self.speed
+        return {"Percentage": self.speed, "PitchCorrection": True}
+
     def GetProperty(self, key=None):
-        if key == "Speed":
-            if isinstance(self.speed, Exception):
-                raise self.speed
-            return self.speed
-        return None
+        return False  # som Resolve 21.2.0.6 for "Speed" på lydklipp
 
     def GetMarkers(self):
         return dict((f, dict(v)) for f, v in self.markers.items())

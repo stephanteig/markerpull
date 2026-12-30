@@ -12,7 +12,7 @@ VERSION = "99.0.0.1"
 PROFILE = {
     "mediapool": {"fps_source": "project", "evidence": "mock"},
     "custom_data_roundtrip": True,
-    "instance": {"mapping": "clip_relative_left_offset", "evidence": "mock"},
+    "instance": {"mapping": "source_absolute", "evidence": "mock"},
 }
 
 
@@ -379,7 +379,7 @@ class StaleContextTests(Base):
 
 
 class InstanceModeTests(Base):
-    def test_clip_relative_with_trim_and_nonzero_timeline_start(self):
+    def test_source_absolute_with_trim_and_nonzero_timeline_start(self):
         p = self.world.file("a.wav", [cue(1, 0), cue(2, 48000 * 4), cue(3, 48000 * 20)])
         mpi = fr.FakeMediaPoolItem("MPI-A", p)
         # Venstre trim 50 frames (2 s), varighet 300 frames, start langt ut på tidslinjen
@@ -387,11 +387,30 @@ class InstanceModeTests(Base):
         self.make([[ti]])
         plan = self.preview(include_instances=True)
         inst = [t for t in plan.targets if t.kind == "instance"][0]
-        self.assertEqual([c.frame for c in inst.candidates], [-50, 50, 450])
+        self.assertEqual([c.frame for c in inst.candidates], [0, 100, 500])
         self.assertEqual([c.status for c in inst.candidates], ["out_of_bounds", "pending", "out_of_bounds"])
         mp.execute_plan(plan, self.resolve)
-        self.assertEqual(sorted(ti.markers), [50])
+        self.assertEqual(sorted(ti.markers), [100])
         self.assertEqual(sorted(mpi.markers), [0, 100, 500])
+
+    def test_trim_boundaries_are_half_open(self):
+        # left=50, varighet=300: synlig område er [50, 350)
+        p = self.world.file("a.wav", [cue(i, f * 1920) for i, f in enumerate((49, 50, 349, 350), 1)])
+        mpi = fr.FakeMediaPoolItem("MPI-A", p)
+        self.make([[fr.FakeTimelineItem("TI-1", mpi, duration=300, left=50)]])
+        inst = [t for t in self.preview(True).targets if t.kind == "instance"][0]
+        self.assertEqual([c.status for c in inst.candidates],
+                         ["out_of_bounds", "pending", "pending", "out_of_bounds"])
+
+    def test_unknown_instance_mapping_never_writes(self):
+        mp.VERIFIED_PROFILES[VERSION] = dict(PROFILE, instance={"mapping": "clip_relative_left_offset"})
+        p = self.world.file("a.wav", [cue(1, 48000)])
+        ti = fr.FakeTimelineItem("TI-1", fr.FakeMediaPoolItem("MPI-A", p))
+        self.make([[ti]])
+        plan = self.preview(True)
+        self.assertEqual(plan.targets[1].write_blocked, "instance_mapping_unverified")
+        mp.execute_plan(plan, self.resolve)
+        self.assertEqual(ti.markers, {})
 
     def test_untrimmed_instance(self):
         p = self.world.file("a.wav", [cue(1, 48000)])
