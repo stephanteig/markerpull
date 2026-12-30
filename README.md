@@ -2,14 +2,16 @@
 
 Utility-script for DaVinci Resolve Studio som leser WAV cue points (for eksempel fra Røde Caster Pro) og legger dem inn som markører på Media Pool-klippene i aktiv tidslinje.
 
-## Status for 2.0.0-dev
+## Status for 2.1.0
 
 Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplisitt filvalg, bevaring av eksisterende markører og trygg installer. **Skriving er åpen for Resolve Studio 21.2.0.6 og sperret for versjoner der markørplasseringen ikke er målt** (se [Fase 0](#fase-0-måling-før-skriving-åpnes)). For umålte versjoner viser MarkerPull forhåndsvisning med beregnede frames merket «hypotese», men knappen Importer forblir deaktivert.
+
+2.1.0 har nytt vindu. Lesing, beregning og skriving av markører er uendret fra 2.0.0.
 
 | Område | Status |
 |---|---|
 | WAV-lesing, FPS-regning, plan, preflight, skriveutfall | Enhetstester og mock av Resolve-API bestått lokalt |
-| UIManager-dialog | Testet mot mock av UIManager. Ikke åpnet i Resolve ennå |
+| Nytt vindu (2.1.0) | Testet mot mock av UIManager og kjørt i Resolves UIManager med oppdiktede data. Import fra det installerte vinduet i Resolve 21.2.0.6 er bekreftet manuelt av bruker 30. desember 2026 |
 | Installer (Lua) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper. Ikke kjørt i Resolve |
 | Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
 | Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
@@ -22,7 +24,7 @@ Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplis
 | macOS Studio 20.2.3 Build 6 | Tidligere dokumentert utgangspunkt. Ikke testet med denne versjonen |
 | Windows Studio, macOS Free, Windows Free, Linux | Ikke verifisert |
 
-Resolve 21.1 og nyere har en innebygd Python 3.14 (`ResolvePython`) uten pip. På maskinen denne versjonen ble utviklet på bruker Utility-menyen python.org Python 3.13.14 med wavinfo 4.0.0. Andre maskiner kan bruke en annen Python; MarkerPull-vinduet viser hvilken.
+Resolve 21.1 og nyere har en innebygd Python 3.14 (`ResolvePython`) uten pip. På maskinen denne versjonen ble utviklet på bruker Utility-menyen python.org Python 3.13.14 med wavinfo 4.0.0. Andre maskiner kan bruke en annen Python; **Detaljer** i MarkerPull-vinduet viser hvilken.
 
 ## Installasjon
 
@@ -46,7 +48,7 @@ Dialogen skiller mellom tre ting: filen er kopiert, scriptet er synlig i menyen 
 
 ### wavinfo
 
-MarkerPull trenger `wavinfo` 4.x i den Python-en Utility-menyen faktisk bruker. Åpne MarkerPull fra menyen: vinduet viser Python-versjon, prefix og om wavinfo kan importeres. Mangler den, viser MarkerPull en kommando **bare** når den kjørende Python-en er gjenkjent og brukerens site-packages ligger på importstien, for eksempel for python.org 3.10 på macOS:
+MarkerPull trenger `wavinfo` 4.x i den Python-en Utility-menyen faktisk bruker. Åpne MarkerPull fra menyen: **Detaljer** viser Python-versjon, prefix og om wavinfo kan importeres. Mangler den, viser MarkerPull en kommando **bare** når den kjørende Python-en er gjenkjent og brukerens site-packages ligger på importstien, for eksempel for python.org 3.10 på macOS:
 
 ```sh
 "/Library/Frameworks/Python.framework/Versions/3.10/bin/python3.10" -m pip install --user "wavinfo>=4,<5"
@@ -58,10 +60,12 @@ På Windows (python.org, PowerShell) brukes tilsvarende `& '<sti til python.exe>
 
 1. Åpne prosjektet og tidslinjen med WAV-klippene.
 2. Start Workspace → Scripts → Utility → MarkerPull.
-3. Listen viser oppdagede WAV-filer med antall cues og mål. Klikk en rad for å velge eller fjerne den. «Velg alle» veksler alle.
-4. Trykk **Forhåndsvis**. Ingenting skrives. Forhåndsvisningen viser per mål label, tid, frame, FPS-kilde og status (klar, allerede importert, opptatt, kollisjon, utenfor klippet, blokkert med årsak).
-5. Trykk **Importer**. MarkerPull henter prosjekt, tidslinje, mål, FPS og filer på nytt og avbryter uten å skrive hvis noe er endret siden forhåndsvisningen. Resultatet viser opprettet, allerede importert, opptatt/kollisjon, avvist/usikkert og blokkert/ubehandlet per mål.
-6. Forhåndsvis på nytt før en ny import. En forhåndsvisning kan bare brukes én gang.
+3. Venstre side viser WAV-filene med antall cues. Kryss av filene du vil bruke. «Velg alle» og «Fjern alle» gjelder hele listen. Hold pekeren over et filnavn for full sti.
+4. Høyre side viser forhåndsvisningen med markør, tid, frame og status per mål. Den oppdateres automatisk når utvalget endres, og skriver ingenting. Hold pekeren over et mål for FPS-kilde og antall eksisterende markører.
+5. Trykk **Importer**. Knappen viser hvor mange markører som opprettes. MarkerPull henter prosjekt, tidslinje, mål, FPS og filer på nytt og avbryter uten å skrive hvis noe er endret siden forhåndsvisningen. Utfallet vises per markør i samme tabell, og per mål under **Detaljer**.
+6. Trykk **Oppdater** etter endringer på tidslinjen og før en ny import. En forhåndsvisning kan bare brukes én gang.
+
+Statusmerket øverst til høyre viser om MarkerPull er klar. **Detaljer** viser Resolve-versjon, FPS, Python og wavinfo, og åpnes automatisk når wavinfo mangler eller versjonen ikke er målt.
 
 ### Regler for markører
 
@@ -74,7 +78,7 @@ På Windows (python.org, PowerShell) brukes tilsvarende `& '<sti til python.exe>
 
 ### Forekomstmodus (tidslinjeklipp)
 
-Avkrysningen «Også tidslinjeklipp» planlegger i tillegg markører på hver tidslinjeforekomst (`TimelineItem.AddMarker`) for cues innenfor klippets synlige del. Frame regnes fra kildestart i timeline-FPS. Bruk den når klippene allerede ligger på tidslinjen: Media Pool-markører vises bare på klipp som legges inn etterpå. Modusen er av som standard. Annen hastighet enn 100 %, subframe-trim og uenighet mellom `GetLeftOffset` og `GetSourceStartFrame` blokkerer forekomsten.
+Avkrysningen «Også klipp som allerede ligger på tidslinjen» planlegger i tillegg markører på hver tidslinjeforekomst (`TimelineItem.AddMarker`) for cues innenfor klippets synlige del. Frame regnes fra kildestart i timeline-FPS. Bruk den når klippene allerede ligger på tidslinjen: Media Pool-markører vises bare på klipp som legges inn etterpå. Modusen er av som standard. Annen hastighet enn 100 %, subframe-trim og uenighet mellom `GetLeftOffset` og `GetSourceStartFrame` blokkerer forekomsten.
 
 ## Migrering fra tidligere versjon
 
@@ -102,6 +106,7 @@ Gjøres manuelt i et **duplikatprosjekt** med navn som starter med `MarkerPull_T
 ```sh
 python3 -m unittest discover -s tests -t .
 python3 scripts/build_setup.py
+python3 tools/ui_preview.py blandet              # åpne vinduet med oppdiktede data (Resolve må kjøre)
 python3 src/MarkerPull.py --read-wav FIL.wav     # skrivefri lesing av cues
 python3 src/MarkerPull.py --diagnose             # skrivefri diagnostikk mot kjørende Resolve
 ```

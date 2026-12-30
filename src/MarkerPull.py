@@ -13,13 +13,14 @@ Eksisterende markører slettes, flyttes eller overskrives aldri.
 """
 
 import hashlib
+import html
 import os
 import site
 import sys
 import time
 from fractions import Fraction
 
-MARKERPULL_VERSION = "2.0.0"
+MARKERPULL_VERSION = "2.1.0"
 MARKER_COLOR = "Blue"
 TAG_PREFIX = "markerpull/1"
 WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
@@ -39,9 +40,6 @@ VERIFIED_PROFILES = {
     },
 }
 INSTANCE_MAPPING = "source_absolute"
-
-MEDIAPOOL_ONLY_HINT = ("Merk: Media Pool-markører vises bare på klipp du legger på tidslinjen etterpå. "
-                       "Kryss av «Også tidslinjeklipp» for klipp som allerede ligger der.")
 
 # Hypotesen som brukes for skrivefri forhåndsvisning når versjonen ikke er målt.
 # Den følger målingen i 21.2.0.6: Media Pool bruker klipp-FPS, forekomster bruker
@@ -1169,47 +1167,230 @@ def describe_report(report):
 
 
 # ---------------------------------------------------------------------------
+# Visningsdata for vinduet (rene funksjoner uten UI-kall)
+# ---------------------------------------------------------------------------
+# Tone velger farge. Statusordet vises alltid i tillegg, så farge er aldri eneste signal.
+
+STATE_TONES = {
+    "pending": "ok", "created": "ok",
+    "already_imported": "muted", "unprocessed": "muted",
+    "occupied": "warn", "collision": "warn", "tag_elsewhere": "warn", "out_of_bounds": "warn",
+    "invalid_cue": "error", "rejected": "error", "uncertain": "error", "blocked": "error",
+}
+
+
+class PreviewGroup(object):
+    """Ett mål i forhåndsvisningen: overskrift, status og markørrader."""
+
+    def __init__(self, title, status, tone, tooltip, note=None):
+        self.title = title
+        self.status = status
+        self.tone = tone
+        self.tooltip = tooltip
+        self.note = note  # synlig årsak når målet er sperret
+        self.rows = []  # (label, tid, frame, status, tone, detalj)
+
+
+def count_text(n, one="markør", many="markører"):
+    return f"{n} {one if n == 1 else many}"
+
+
+def preview_groups(plan):
+    groups = []
+    instance_no = {}
+    for tp in plan.targets:
+        if tp.kind == "mediapool":
+            title = f"Media Pool: {tp.name}"
+        else:
+            instance_no[tp.path] = instance_no.get(tp.path, 0) + 1
+            title = f"Tidslinjeklipp {instance_no[tp.path]}: {tp.name}"
+        if tp.blocked:
+            empty = tp.blocked == "no_cues"
+            groups.append(PreviewGroup(title, "Ingen cues" if empty else "Blokkert",
+                                       "muted" if empty else "error", tp.path,
+                                       reason_text(tp.blocked, tp.blocked_detail)))
+            continue
+        tip = f"{tp.path}\nFPS: {tp.fps_provenance}\nEksisterende markører: {tp.existing_count}"
+        group = PreviewGroup(title, "Sperret" if tp.write_blocked else count_text(len(tp.candidates)),
+                             "warn" if tp.write_blocked else "muted", tip,
+                             reason_text(tp.write_blocked) if tp.write_blocked else None)
+        for cand in tp.candidates:
+            status = CANDIDATE_STATES.get(cand.status, cand.status)
+            tone = STATE_TONES.get(cand.status, "error")
+            if tp.write_blocked and cand.status == "pending":
+                status, tone = "Hypotese", "warn"  # beregnet, men kan ikke skrives
+            group.rows.append((cand.cue.label,
+                               format_seconds(cand.cue.sample_offset, cand.cue.sample_rate),
+                               "" if cand.frame is None else str(cand.frame), status, tone,
+                               cand.detail or ""))
+        groups.append(group)
+    return groups
+
+
+def status_summary(plan):
+    """(tekst, tone) for statuslinjen ved siden av importknappen."""
+    if plan.reasons:
+        return " ".join(reason_text(r) for r in plan.reasons), \
+            "muted" if plan.reasons == ["no_selection"] else "error"
+    if plan.write_allowed:
+        n = plan.pending_count()
+        return f"{count_text(n)} kan opprettes. Ingenting er skrevet ennå.", "ok"
+    reasons = sorted(set(t.write_blocked or t.blocked for t in plan.targets
+                         if t.write_blocked or t.blocked))
+    states = set(c.status for t in plan.targets for c in t.candidates)
+    if not reasons and states == {"already_imported"}:
+        return "Alle markørene er allerede importert.", "muted"
+    text = " ".join(["Ingen nye markører kan opprettes."] + [reason_text(r) for r in reasons])
+    return text, "muted" if set(reasons) <= {"no_cues"} else "warn"
+
+
+def _fps_text(raw):
+    try:
+        return f"{float(raw):g} fps"
+    except (TypeError, ValueError):
+        return "ukjent fps"
+
+
+def environment_badge(snap, env):
+    """(tekst, tone, problem) for statusmerket øverst. `problem` er None når alt er klart."""
+    if not env["wavinfo_path"]:
+        return "wavinfo mangler", "error", "missing_wavinfo"
+    if not snap.ok:
+        return reason_text(snap.reason or "no_resolve").rstrip("."), "error", snap.reason or "no_resolve"
+    if not get_profile(snap.version):
+        return f"Skriving sperret · Resolve {snap.version or '?'}", "warn", "mapping_unverified"
+    return f"Klar · Resolve {snap.version} · {_fps_text(snap.timeline_fps_raw)}", "ok", None
+
+
+def environment_details(snap, env):
+    prof = "verifisert" if get_profile(snap.version) else "ikke verifisert (skriving sperret)"
+    wi = f"wavinfo {env['wavinfo_version']}" if env["wavinfo_path"] else "wavinfo mangler"
+    lines = [f"Resolve {snap.version or '?'}: markørplassering {prof}.",
+             f"FPS prosjekt/tidslinje: {snap.project_fps_raw}/{snap.timeline_fps_raw}",
+             f"Python {env['python']} ({env['base_prefix']}), {wi}."]
+    if not env["wavinfo_path"]:
+        cmd, why = wavinfo_install_hint(env)
+        lines += ["", reason_text("missing_wavinfo"), why]
+        if cmd:
+            lines += ["Kommando:", cmd]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # UI (UIManager)
 # ---------------------------------------------------------------------------
 
 _DIALOG_LOCK_KEY = "MarkerPull.DialogOpen"
 
+TONE_HEX = {"ok": "#55c79b", "muted": "#8b8f99", "warn": "#e0a84e", "error": "#e8716d",
+            "text": "#e4e6eb"}
 
-def run_ui(resolve, fu, bmd_mod):
-    ui = fu.UIManager
-    disp = bmd_mod.UIDispatcher(ui)
-    cache = CueCache()
-    state = {"busy": False, "snap": None, "selected": set(), "plan": None, "files": []}
 
+def _rgba(hex_color):
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+    return {"R": r, "G": g, "B": b, "A": 1}
+
+
+TONE_RGBA = dict((k, _rgba(v)) for k, v in TONE_HEX.items())
+
+CSS_WINDOW = "background-color: #16171b; color: #e4e6eb;"
+CSS_TREE = """
+QTreeView { background-color: #1e2025; color: #e4e6eb; border: 1px solid #2e3138;
+            border-radius: 8px; padding: 4px; font-size: 13px; }
+QTreeView::item { padding: 4px 2px; }
+QTreeView::item:hover { background-color: #272a31; }
+QTreeView::item:selected { background-color: #2b3a3a; color: #ffffff; }
+QHeaderView { background-color: #1e2025; }
+QHeaderView::section { background-color: #1e2025; color: #8b8f99; border: 0;
+                       border-bottom: 1px solid #2e3138; padding: 5px 4px; }
+"""
+CSS_BUTTON = """
+QPushButton { background-color: #2a2d34; color: #e4e6eb; border: 1px solid #3a3e47;
+              border-radius: 8px; padding: 0 14px; min-height: 28px; font-size: 13px; }
+QPushButton:hover { background-color: #343842; }
+QPushButton:pressed { background-color: #202228; }
+QPushButton:disabled { background-color: #1e2025; color: #5d616b; border-color: #2a2d34; }
+"""
+CSS_PRIMARY = """
+QPushButton { background-color: #23806a; color: #ffffff; border: 1px solid #2f9d83;
+              border-radius: 8px; padding: 0 20px; min-height: 34px; font-size: 14px; font-weight: 600; }
+QPushButton:hover { background-color: #2a947b; }
+QPushButton:pressed { background-color: #1b6655; }
+QPushButton:disabled { background-color: #1e2025; color: #5d616b; border-color: #2a2d34; }
+"""
+CSS_DETAILS = ("background-color: #1e2025; color: #c3c6ce; border: 1px solid #2e3138; "
+               "border-radius: 8px; padding: 6px; font-size: 12px;")
+CSS_HEADING = "color: #ffffff; font-size: 16px; font-weight: 600;"
+CSS_MUTED = "color: #8b8f99; font-size: 12px;"
+
+INSTANCES_HINT = "Uten dette valget vises markørene bare på klipp du legger på tidslinjen etterpå."
+
+
+def _tone_html(text, tone, dot=False):
+    """Fargelagt tekst for Label. Navn fra prosjektet må aldri tolkes som HTML."""
+    mark = "● " if dot else ""
+    body = html.escape(text).replace("\n", "<br>")
+    return f'<span style="color:{TONE_HEX[tone]}">{mark}{body}</span>'
+
+
+def _build_window(ui, disp):
+    right = {"AlignRight": True, "AlignVCenter": True}
+    header = ui.HGroup({"Weight": 0, "Spacing": 10}, [
+        ui.Label({"ID": "TitleLabel", "Text": "MarkerPull", "Weight": 0,
+                  "StyleSheet": "color: #ffffff; font-size: 24px; font-weight: 600;"}),
+        ui.Label({"ID": "ContextLabel", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
+                  "Alignment": {"AlignLeft": True, "AlignVCenter": True}}),
+        ui.Label({"ID": "EnvLabel", "Text": "", "Weight": 0, "Alignment": right}),
+        ui.Button({"ID": "DetailsBtn", "Text": "Detaljer", "Weight": 0, "StyleSheet": CSS_BUTTON}),
+    ])
+    files = ui.VGroup({"Weight": 38, "Spacing": 8}, [
+        ui.HGroup({"Weight": 0}, [
+            ui.Label({"ID": "FilesHeader", "Text": "WAV-filer", "Weight": 1, "StyleSheet": CSS_HEADING}),
+            ui.Label({"ID": "FilesCount", "Text": "", "Weight": 0, "StyleSheet": CSS_MUTED,
+                      "Alignment": right}),
+        ]),
+        ui.Tree({"ID": "FileList", "Weight": 1, "RootIsDecorated": False, "UniformRowHeights": True,
+                 "SortingEnabled": False, "StyleSheet": CSS_TREE, "MinimumSize": [280, 160],
+                 "Events": {"ItemClicked": True}}),
+        ui.HGroup({"Weight": 0, "Spacing": 8}, [
+            ui.Button({"ID": "SelectAllBtn", "Text": "Fjern alle", "Weight": 1, "StyleSheet": CSS_BUTTON}),
+            ui.Button({"ID": "RefreshBtn", "Text": "Oppdater", "Weight": 1, "StyleSheet": CSS_BUTTON,
+                       "ToolTip": "Les tidslinjen på nytt og lag ny forhåndsvisning"}),
+        ]),
+    ])
+    preview = ui.VGroup({"Weight": 62, "Spacing": 8}, [
+        ui.HGroup({"Weight": 0}, [
+            ui.Label({"ID": "PreviewHeader", "Text": "Forhåndsvisning", "Weight": 1,
+                      "StyleSheet": CSS_HEADING}),
+            ui.Label({"ID": "PreviewCount", "Text": "", "Weight": 0, "StyleSheet": CSS_MUTED,
+                      "Alignment": right}),
+        ]),
+        ui.Tree({"ID": "PreviewList", "Weight": 1, "RootIsDecorated": True, "UniformRowHeights": True,
+                 "SortingEnabled": False, "StyleSheet": CSS_TREE, "MinimumSize": [420, 160]}),
+        ui.CheckBox({"ID": "InstancesChk", "Weight": 0,
+                     "Text": "Også klipp som allerede ligger på tidslinjen"}),
+        ui.Label({"ID": "InstancesHint", "Text": INSTANCES_HINT, "Weight": 0, "WordWrap": True,
+                  "StyleSheet": CSS_MUTED}),
+    ])
+    footer = ui.HGroup({"Weight": 0, "Spacing": 12}, [
+        ui.Label({"ID": "StatusText", "Text": "", "Weight": 1, "WordWrap": True,
+                  "MinimumSize": [200, 40], "Alignment": {"AlignLeft": True, "AlignVCenter": True}}),
+        ui.Button({"ID": "ImportBtn", "Text": "Importer", "Weight": 0, "StyleSheet": CSS_PRIMARY,
+                   "MinimumSize": [200, 38]}),
+    ])
     dlg = disp.AddWindow(
         {"WindowTitle": f"MarkerPull {MARKERPULL_VERSION}", "ID": "MarkerPullWin",
-         "Geometry": [100, 100, 760, 620]},
-        [ui.VGroup({"Spacing": 6, "Weight": 1}, [
-            ui.Label({"ID": "ContextLabel", "Text": "", "Weight": 0, "WordWrap": True}),
-            ui.Label({"ID": "EnvLabel", "Text": "", "Weight": 0, "WordWrap": True}),
-            ui.Label({"ID": "FilesHeader", "Text": "WAV-filer i tidslinjen (klikk for å velge/fjerne):",
-                      "Weight": 0}),
-            ui.Tree({"ID": "FileList", "Weight": 1, "RootIsDecorated": False,
-                     "UniformRowHeights": True, "SortingEnabled": False,
-                     "AlternatingRowColors": True, "Events": {"ItemClicked": True}}),
-            ui.HGroup({"Spacing": 6, "Weight": 0}, [
-                ui.Button({"ID": "RefreshBtn", "Text": "Oppdater", "Weight": 1}),
-                ui.Button({"ID": "SelectAllBtn", "Text": "Velg alle", "Weight": 1}),
-                ui.Button({"ID": "PreviewBtn", "Text": "Forhåndsvis", "Weight": 1}),
-                ui.Button({"ID": "ImportBtn", "Text": "Importer", "Weight": 1}),
-            ]),
-            ui.CheckBox({"ID": "InstancesChk", "Weight": 0,
-                         "Text": "Også tidslinjeklipp (markører på klipp som allerede ligger på tidslinjen)"}),
-            ui.Tree({"ID": "PreviewList", "Weight": 2, "RootIsDecorated": False,
-                     "UniformRowHeights": True, "SortingEnabled": False,
-                     "AlternatingRowColors": True}),
-            ui.TextEdit({"ID": "StatusText", "Weight": 0, "ReadOnly": True,
-                         "MinimumSize": [200, 80], "Text": "Klar."}),
+         "Geometry": [100, 100, 1000, 640], "StyleSheet": CSS_WINDOW, "Margin": 14},
+        [ui.VGroup({"ID": "root", "Spacing": 12, "Weight": 1}, [
+            header,
+            ui.HGroup({"Weight": 1, "Spacing": 16}, [files, preview]),
+            ui.TextEdit({"ID": "DetailsText", "Weight": 0, "ReadOnly": True, "Hidden": True,
+                         "MinimumSize": [200, 130], "MaximumSize": [16777215, 130],
+                         "StyleSheet": CSS_DETAILS, "Text": ""}),
+            footer,
         ])],
     )
     itm = dlg.GetItems()
-    files_tree = itm["FileList"]
-    preview_tree = itm["PreviewList"]
 
     def setup_tree(tree, headers, widths):
         tree.ColumnCount = len(headers)
@@ -1220,158 +1401,262 @@ def run_ui(resolve, fu, bmd_mod):
         for i, w in enumerate(widths):
             tree.ColumnWidth[i] = w
 
-    setup_tree(files_tree, ["Valgt", "Fil", "Cues", "Mål"], [70, 400, 70, 180])
-    setup_tree(preview_tree, ["Mål", "Label", "Tid", "Frame", "Status"], [200, 160, 90, 60, 300])
+    setup_tree(itm["FileList"], ["Valgt", "Fil", "Cues"], [62, 220, 50])
+    setup_tree(itm["PreviewList"], ["Markør", "Tid", "Frame", "Status"], [250, 100, 70, 140])
+    return dlg, itm
 
-    def set_status(text):
-        itm["StatusText"].PlainText = text  # Reactor TextEdit.py leser PlainText; skriving verifiseres live
+
+def run_ui(resolve, fu, bmd_mod):
+    ui = fu.UIManager
+    disp = bmd_mod.UIDispatcher(ui)
+    cache = CueCache()
+    env = runtime_report()
+    state = {"busy": False, "redraw": False, "snap": None, "selected": set(), "plan": None,
+             "files": [], "rows": [], "groups": [], "details": False, "problem": None, "report": ""}
+    dlg, itm = _build_window(ui, disp)
+    files_tree = itm["FileList"]
+    preview_tree = itm["PreviewList"]
+
+    # --- visning ---------------------------------------------------------
+
+    def set_status(text, tone="muted"):
+        itm["StatusText"].Text = _tone_html(text, tone)
 
     def set_actions_enabled(enabled):
-        for key in ("RefreshBtn", "SelectAllBtn", "PreviewBtn", "ImportBtn", "InstancesChk"):
+        for key in ("RefreshBtn", "SelectAllBtn", "InstancesChk"):
             itm[key].Enabled = enabled
-        if enabled:
-            plan = state["plan"]
-            itm["ImportBtn"].Enabled = bool(plan and not plan.consumed and plan.write_allowed)
+        plan = state["plan"]
+        ready = bool(plan and not plan.consumed and plan.write_allowed)
+        itm["ImportBtn"].Enabled = enabled and ready
+        itm["ImportBtn"].Text = f"Importer {count_text(plan.pending_count())}" if ready else "Importer"
 
-    def invalidate_plan():
-        state["plan"] = None
-        preview_tree.Clear()
-        itm["ImportBtn"].Enabled = False
+    def show_details(visible):
+        if state["details"] != visible:
+            state["details"] = visible
+            itm["DetailsText"].Hidden = not visible
+            itm["DetailsBtn"].Text = "Skjul detaljer" if visible else "Detaljer"
+            dlg.RecalcLayout()
 
-    def render_env():
-        env = runtime_report()
+    def render_details():
+        parts = [state["report"]] if state["report"] else []
+        parts.append(environment_details(state["snap"], env))
+        itm["DetailsText"].PlainText = "\n\n".join(parts)
+
+    def render_header():
         snap = state["snap"]
-        version = snap.version if snap else None
-        prof = "verifisert" if get_profile(version) else "ikke verifisert (skriving sperret)"
-        wi = f"wavinfo {env['wavinfo_version']}" if env["wavinfo_path"] else "wavinfo mangler"
-        itm["EnvLabel"].Text = (f"Resolve {version or '?'}: plassering {prof}. "
-                                f"Python {env['python']} ({env['base_prefix']}), {wi}.")
+        text = f"{snap.project_name}  ›  {snap.timeline_name}" if snap.ok else ""
+        itm["ContextLabel"].Text = _tone_html(text, "muted")
+        badge, tone, problem = environment_badge(snap, env)
+        itm["EnvLabel"].Text = _tone_html(badge, tone, dot=True)
+        render_details()
+        # Åpnes av seg selv én gang per problem, så brukeren kan lukke panelet igjen.
+        if problem != state["problem"]:
+            state["problem"] = problem
+            if problem in ("missing_wavinfo", "mapping_unverified"):
+                show_details(True)
+
+    def render_selection():
+        """Tilstanden er fasit; Qt kan ha endret avkrysningen selv ved klikk."""
+        for path, row in zip(state["files"], state["rows"]):
+            row.CheckState[0] = "Checked" if path in state["selected"] else "Unchecked"
+        total = len(state["files"])
+        itm["FilesCount"].Text = f"{len(state['selected'])} av {total} valgt" if total else ""
+        everything = bool(total) and state["selected"] == set(state["files"])
+        itm["SelectAllBtn"].Text = "Fjern alle" if everything else "Velg alle"
 
     def render_files():
         files_tree.Clear()
-        snap = state["snap"]
+        state["rows"] = []
+        names = [os.path.basename(p) for p in state["files"]]
         for i, path in enumerate(state["files"]):
             row = files_tree.NewItem()
-            row.Text[0] = f"{'[x]' if path in state['selected'] else '[ ]'} {i + 1}"
-            row.Text[1] = os.path.basename(path)
+            row.Text[0] = str(i + 1)
+            name = names[i]
+            if names.count(name) > 1:
+                name += f"  ({os.path.basename(os.path.dirname(path))})"
+            row.Text[1] = name
             res = cache.get(path)
             row.Text[2] = res.summary()
-            targets = snap.targets_for(path) if snap else []
+            targets = state["snap"].targets_for(path)
             inst = sum(len(t.instances) for t in targets)
-            row.Text[3] = f"{len(targets)} Media Pool / {inst} forekomst(er)"
+            row.ToolTip[1] = f"{path}\n{len(targets)} Media Pool-klipp, {inst} på tidslinjen"
+            if not res.ok:
+                tone = TONE_RGBA["muted" if res.status == "no_cues" else "error"]
+                row.TextColor[1] = tone
+                row.TextColor[2] = tone
+                row.ToolTip[2] = reason_text(res.status, res.detail)
             files_tree.AddTopLevelItem(row)
+            state["rows"].append(row)
+        render_selection()
+
+    def clear_preview():
+        preview_tree.Clear()
+        state["groups"] = []
+        itm["PreviewCount"].Text = ""
+
+    def build_group(group):
+        """Lag radene for ett mål. Alle oppslag først, så skriving, så ett samlet AddChildren."""
+        head = preview_tree.NewItem()
+        lines = [(label, when, frame, "● " + status, 3, tone, detail)
+                 for label, when, frame, status, tone, detail in group.rows]
+        if group.note:
+            lines.insert(0, (group.note, "", "", "", 0, group.tone, group.note))
+        items = [preview_tree.NewItem() for _ in lines]
+        proxies = [(it.Text, it.TextColor) for it in items]
+        for item, (text, color), line in zip(items, proxies, lines):
+            for i, value in enumerate(line[:4]):
+                if value:
+                    text[i] = value
+            color[line[4]] = TONE_RGBA[line[5]]
+            if line[6]:
+                item.ToolTip[line[4]] = line[6]
+        head.Text[0] = group.title
+        head.Text[3] = group.status
+        head.TextColor[3] = TONE_RGBA[group.tone]
+        head.ToolTip[0] = group.tooltip
+        if items:
+            head.AddChildren(items)
+        return head, items[0] if group.note else None
+
+    def render_preview(plan):
+        """Gjenbruk uendrede mål. Hvert UI-kall går til Resolve, så full ombygging er treg."""
+        shown = state["groups"]  # [nøkkel, element, synlig] i samme rekkefølge som i treet
+        wanted = []
+        for group in preview_groups(plan):
+            key = (group.title, group.status, group.tone, group.tooltip, group.note, tuple(group.rows))
+            copies = sum(1 for k, _ in wanted if k[0] == key)
+            wanted.append(((key, copies), group))
+        keys = set(k for k, _ in wanted)
+        for entry in shown:
+            if entry[2] and entry[0] not in keys:
+                entry[1].Hidden = True
+                entry[2] = False
+        position = 0
+        for key, group in wanted:
+            index = next((i for i, e in enumerate(shown) if e[0] == key), None)
+            if index is None:
+                head, note = build_group(group)
+                preview_tree.InsertTopLevelItem(position, head)
+                head.Expanded = True
+                if note is not None:
+                    note.FirstColumnSpanned = True
+                shown.insert(position, [key, head, True])
+                index = position
+            elif not shown[index][2]:
+                shown[index][1].Hidden = False
+                shown[index][2] = True
+            position = index + 1
+
+    # --- arbeid ----------------------------------------------------------
+
+    def make_preview():
+        """Skrivefri. Bygger plan fra den ferske skanningen i state["snap"]."""
+        plan = build_plan(state["snap"], cache, state["selected"], bool(itm["InstancesChk"].Checked))
+        render_preview(plan)
+        state["plan"] = plan
+        text, tone = status_summary(plan)
+        itm["PreviewCount"].Text = f"{plan.pending_count()} klare" if plan.write_allowed else ""
+        set_status(text, tone)
 
     def busy(fn):
         def handler(ev):
             if state["busy"]:
+                state["redraw"] = True
                 return
             state["busy"] = True
             set_actions_enabled(False)
             try:
                 fn(ev)
             except Exception as exc:
-                set_status(f"Uventet feil: {type(exc).__name__}: {exc}")
+                state["plan"] = None
+                clear_preview()
+                set_status(f"Uventet feil: {type(exc).__name__}: {exc}", "error")
                 print(f"[MarkerPull] Uventet feil: {exc!r}")
             finally:
+                if state["redraw"]:
+                    state["redraw"] = False
+                    render_selection()
                 state["busy"] = False
                 set_actions_enabled(True)
         return handler
 
     def do_refresh(_ev=None):
-        invalidate_plan()
-        snap = scan_context(resolve)
-        state["snap"] = snap
-        itm["ContextLabel"].Text = describe_context(snap)
+        state["plan"] = None
+        clear_preview()
+        state["report"] = ""
+        state["snap"] = snap = scan_context(resolve)
         old = state["files"]
         state["files"] = snap.files() if snap.ok else []
         if old != state["files"]:
             state["selected"] = set(state["files"])
-        else:
-            state["selected"] &= set(state["files"])
-        render_env()
+        render_header()
         render_files()
-        if not snap.ok or not snap.targets:
-            set_status(reason_text(snap.reason or "no_wav"))
+        make_preview()
+
+    def update_preview(_ev=None):
+        """Ny forhåndsvisning etter endret utvalg, alltid fra en fersk skanning."""
+        state["plan"] = None
+        state["report"] = ""
+        state["snap"] = snap = scan_context(resolve)
+        render_header()
+        if snap.files() != state["files"]:
+            clear_preview()
+            set_status("Tidslinjen er endret. Trykk Oppdater.", "warn")
             return
-        missing = [p for p in state["files"] if cache.get(p).status == "missing_wavinfo"]
-        if missing:
-            cmd, why = wavinfo_install_hint()
-            set_status(reason_text("missing_wavinfo") + "\n" + why + (f"\nKommando: {cmd}" if cmd else ""))
-            return
-        set_status(f"{len(state['files'])} fil(er) funnet. Velg filer og trykk Forhåndsvis.")
+        make_preview()
 
     def on_file_clicked(ev):
-        if state["busy"]:
-            return
         try:
-            item = ev["item"]
-            idx = int(str(item.Text[0]).split()[-1]) - 1
-        except (ValueError, IndexError, TypeError):
-            return
+            idx = int(str(ev["item"].Text[0])) - 1
+        except (ValueError, KeyError, TypeError):
+            idx = -1
         if not 0 <= idx < len(state["files"]):
+            render_selection()
+            state["plan"] = None
+            set_status("Fant ikke filen i listen. Trykk Oppdater.", "warn")
             return
-        path = state["files"][idx]
-        if path in state["selected"]:
-            state["selected"].discard(path)
-        else:
-            state["selected"].add(path)
-        invalidate_plan()
-        render_files()
-        set_status(f"{len(state['selected'])} av {len(state['files'])} fil(er) valgt. Forhåndsvis på nytt.")
+        state["selected"] ^= {state["files"][idx]}
+        render_selection()
+        update_preview()
 
     def do_select_all(_ev=None):
-        if state["selected"] == set(state["files"]):
-            state["selected"] = set()
-        else:
-            state["selected"] = set(state["files"])
-        invalidate_plan()
-        render_files()
-
-    def do_preview(_ev=None):
-        invalidate_plan()
-        snap = scan_context(resolve)
-        state["snap"] = snap
-        itm["ContextLabel"].Text = describe_context(snap)
-        if snap.files() != state["files"]:
-            set_status("Tidslinjen er endret. Trykk Oppdater og velg filer på nytt.")
-            return
-        plan = build_plan(snap, cache, state["selected"], bool(itm["InstancesChk"].Checked))
-        for row in plan_rows(plan):
-            r = preview_tree.NewItem()
-            for i, text in enumerate(row):
-                r.Text[i] = text
-            preview_tree.AddTopLevelItem(r)
-        state["plan"] = plan
-        if plan.reasons:
-            set_status("Skriving sperret: " + "; ".join(reason_text(r) for r in plan.reasons))
-        elif plan.write_allowed:
-            set_status(f"Forhåndsvisning klar: {plan.pending_count()} markør(er) kan opprettes. "
-                       "Ingenting er skrevet."
-                       + ("" if plan.include_instances else "\n" + MEDIAPOOL_ONLY_HINT))
-        else:
-            reasons = sorted(set(t.write_blocked or t.blocked for t in plan.targets
-                                 if t.write_blocked or t.blocked))
-            set_status("Ingen markører kan opprettes. " + "; ".join(reason_text(r) for r in reasons))
+        everything = set(state["files"])
+        state["selected"] = set() if state["selected"] == everything else everything
+        render_selection()
+        update_preview()
 
     def do_import(_ev=None):
         plan = state["plan"]
         state["plan"] = None  # ugyldiggjør før bruk; et køet klikk finner ingen plan
         if plan is None:
-            set_status(reason_text("preview_used") + " Trykk Forhåndsvis.")
+            set_status(reason_text("preview_used") + " Trykk Oppdater.", "warn")
             return
         report = execute_plan(plan, resolve)
-        set_status(describe_report(report) + "\nForhåndsvis på nytt før eventuell ny import.")
-        preview_tree.Clear()
+        state["report"] = describe_report(report)
+        render_details()
+        if report.refused:
+            clear_preview()
+            set_status(state["report"] + " Trykk Oppdater.", "warn")
+            return
+        render_preview(plan)  # viser utfallet per markør
+        totals = report.totals()
+        trouble = bool(report.aborted or totals["rejected"] or totals["uncertain"] or totals["unprocessed"])
+        set_status(state["report"].split("\n")[0] + "\nTrykk Oppdater før en ny import.",
+                   "warn" if trouble else "ok")
+        itm["PreviewCount"].Text = f"{totals['created']} opprettet"
+        if trouble:
+            show_details(True)
 
     dlg.On.MarkerPullWin.Close = lambda ev: disp.ExitLoop()
     dlg.On.RefreshBtn.Clicked = busy(do_refresh)
     dlg.On.SelectAllBtn.Clicked = busy(do_select_all)
-    dlg.On.PreviewBtn.Clicked = busy(do_preview)
     dlg.On.ImportBtn.Clicked = busy(do_import)
-    dlg.On.InstancesChk.Clicked = lambda ev: invalidate_plan()
-    dlg.On.FileList.ItemClicked = on_file_clicked
+    dlg.On.InstancesChk.Clicked = busy(update_preview)
+    dlg.On.FileList.ItemClicked = busy(on_file_clicked)
+    dlg.On.DetailsBtn.Clicked = lambda ev: show_details(not state["details"])
 
     busy(do_refresh)(None)
+    dlg.RecalcLayout()
     dlg.Show()
     disp.RunLoop()
     dlg.Hide()
@@ -1381,11 +1666,14 @@ def show_message(fu, bmd_mod, message, title="MarkerPull", ask=False):
     ui = fu.UIManager
     disp = bmd_mod.UIDispatcher(ui)
     answer = {"ok": False}
-    buttons = [ui.Button({"ID": "OkBtn", "Text": "Åpne likevel" if ask else "OK", "Weight": 0})]
+    buttons = [ui.Button({"ID": "OkBtn", "Text": "Åpne likevel" if ask else "OK", "Weight": 0,
+                          "StyleSheet": CSS_BUTTON})]
     if ask:
-        buttons.insert(0, ui.Button({"ID": "CancelBtn", "Text": "Avbryt", "Weight": 0}))
+        buttons.insert(0, ui.Button({"ID": "CancelBtn", "Text": "Avbryt", "Weight": 0,
+                                      "StyleSheet": CSS_BUTTON}))
     dlg = disp.AddWindow(
-        {"WindowTitle": title, "ID": "MsgWin", "Geometry": [120, 120, 440, 140]},
+        {"WindowTitle": title, "ID": "MsgWin", "Geometry": [120, 120, 440, 140],
+         "StyleSheet": CSS_WINDOW, "Margin": 14},
         [ui.VGroup({"Spacing": 8}, [
             ui.Label({"Text": message, "WordWrap": True}),
             ui.HGroup({"Weight": 0}, buttons),
