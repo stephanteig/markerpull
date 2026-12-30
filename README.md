@@ -16,6 +16,19 @@ Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplis
 | Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
 | Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
 
+## Lua-versjonen (3.0.0, under utprøving)
+
+`src/MarkerPull.lua` er hele MarkerPull skrevet i Lua: samme vindu, regler og markørtagger, men uten Python og wavinfo. Markører importert med Python-versjonen gjenkjennes, fordi kilde-ID-en er den samme.
+
+| Område | Status |
+|---|---|
+| Lesing, plan, import og vindu | Sammenlignet automatisk med Python-versjonen mot mock av Resolve og UIManager, med syntetiske WAV-filer |
+| Oppstart, vindu og import i den åpne Resolve-appen | Ikke testet ennå. Bruk et testprosjekt første gang |
+| `MarkerPull_Setup.lua` | Installerer fortsatt Python-versjonen. Lua-filen kopieres manuelt til Utility-mappen |
+| Windows | Ikke testet. Filstier med æøå kan være et problem der |
+
+Den eneste synlige forskjellen er at **Detaljer** viser LuaJIT i stedet for Python og wavinfo. Skriving er åpen for de samme versjonene; målingen i fase 0 ble gjort fra Python og gjelder Resolves egne frames.
+
 ## Kompatibilitet
 
 | Miljø | Status |

@@ -16,6 +16,14 @@
 - Installer: `scripts/build_setup.py` + `scripts/setup_template.lua` → `MarkerPull_Setup.lua`. Rediger aldri den genererte filen. `scripts/known_payloads.json` lister kjente eldre payloads (oppdateres med `--refresh-known`).
 - Fase 0-verktøy: `tools/make_test_wav.py` (syntetisk WAV) og `tools/phase0_probe.py` (måling fra Utility-menyen).
 
+## Lua-versjonen (`src/MarkerPull.lua`)
+- Full port med samme oppførsel som `src/MarkerPull.py`. Endres regler, tekster eller vindu i den ene, endres begge; `tests/test_lua_parity.py` krever likhet (bortsett fra runtime-linjen).
+- Kjernen returneres med `MARKERPULL_TEST=1`. `fuscript -l lua` kjører den uten at Resolve er åpen.
+- Resolve gir hvert Lua-script eget miljø: slå opp `fusion`, `bmd` og `Resolve` direkte, aldri via `_G`.
+- API- og UI-kall bruker kolon, og `UIDispatcher` punktum. `AddChild` brukes fordi `AddChildren` ikke er sett i Lua.
+- `bmd.readdir(sti)[1]` gir `Size` og `WriteTime` (hele sekunder). Fingeravtrykket tar også med innholdet i metadata-chunkene.
+- Ikke kjørt i den åpne appen ennå.
+
 ## Resolve API-fakta brukt
 - `MediaPoolItem`/`TimelineItem.AddMarker(frameId, color, name, note, duration, customData)` returnerer bool. Bare `True` teller som suksess.
 - `GetMarkers()` → `{frame: {color, duration, note, name, customData}}`. Ugyldig svar blokkerer målet.
