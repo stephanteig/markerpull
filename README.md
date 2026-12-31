@@ -26,7 +26,7 @@ Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplis
 |---|---|
 | WAV-lesing, FPS-regning, plan, preflight, skriveutfall | Enhetstester og mock av Resolve-API bestått lokalt |
 | Nytt vindu (2.1.0) | Testet mot mock av UIManager og kjørt i Resolves UIManager med oppdiktede data. Import fra det installerte vinduet i Resolve 21.2.0.6 er bekreftet manuelt av bruker 30. desember 2026 |
-| Installere (én per versjon) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper, også hele dialogen i Resolves UIManager. Installasjon, oppgradering og avinstallasjon er i tillegg kjørt fra skript mot den ekte Utility-mappen 31. desember 2026 (3.1.0 og 2.1.1). Ikke dratt inn i Fusion-konsollen for hånd ennå |
+| Installere (én per versjon) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper, også hele dialogen i Resolves UIManager. Installasjon, oppgradering og avinstallasjon er i tillegg kjørt fra skript mot den ekte Utility-mappen 31. desember 2026 (3.1.0 og 2.1.1). Lua-installeren er dratt inn i konsollen for hånd i Resolve 21.2.0.6 samme dag (3.1.1). Python-installeren er ikke prøvd slik ennå |
 | Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
 | Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
 
@@ -69,8 +69,11 @@ Velg versjon:
 Velg Lua hvis du ikke har en grunn til å bruke Python. Begge kan være installert samtidig: hver installer rører bare sin egen fil, og versjonene kjenner igjen hverandres markører.
 
 1. Last ned installeren for versjonen du vil ha.
-2. Åpne DaVinci Resolve, gå til Fusion-siden og åpne konsollen (Workspace → Console).
-3. Dra filen inn i konsollvinduet.
+2. Åpne et prosjekt i DaVinci Resolve og åpne konsollen (Workspace → Console).
+3. Dra filen inn i konsollvinduet og trykk OK.
+4. Åpne MarkerPull fra Workspace → Scripts. Start Resolve på nytt hvis den mangler i menyen.
+
+Filen ligger i mappen `Utility`, men Resolve 21.2.0.6 viser scriptet rett under **Scripts**, uten en egen Utility-meny.
 
 Begge installerne:
 
@@ -85,7 +88,7 @@ Begge installerne:
 - avinstallerer bare etter bekreftelse og bare en kjent, uendret fil. Backups beholdes
 - installerer **ingen** pakker og kjører ingen shell-kommandoer
 
-Dialogen skiller mellom tre ting: filen er kopiert, scriptet er synlig i menyen (kontroller Workspace → Scripts → Utility, start Resolve på nytt ved behov) og runtime er bekreftet (først når MarkerPull åpnes fra menyen).
+Dialogen skiller mellom tre ting: filen er kopiert, scriptet er synlig i menyen (kontroller Workspace → Scripts, start Resolve på nytt ved behov) og runtime er bekreftet (først når MarkerPull åpnes fra menyen).
 
 ### wavinfo (bare Python-versjonen)
 
@@ -100,7 +103,7 @@ På Windows (python.org, PowerShell) brukes tilsvarende `& '<sti til python.exe>
 ## Bruk
 
 1. Åpne prosjektet og tidslinjen med WAV-klippene.
-2. Start Workspace → Scripts → Utility → MarkerPull.
+2. Start Workspace → Scripts → MarkerPull Lua (Python-versjonen heter MarkerPull).
 3. Venstre side viser WAV-filene med antall cues. Kryss av filene du vil bruke. «Velg alle» og «Fjern alle» gjelder hele listen. Hold pekeren over et filnavn for full sti.
 4. Høyre side viser forhåndsvisningen med markør, tid, frame og status per mål. Den oppdateres automatisk når utvalget endres, og skriver ingenting. Hold pekeren over et mål for FPS-kilde og antall eksisterende markører.
 5. Trykk **Importer**. Knappen viser hvor mange markører som opprettes. MarkerPull henter prosjekt, tidslinje, mål, FPS og filer på nytt og avbryter uten å skrive hvis noe er endret siden forhåndsvisningen. Utfallet vises per markør i samme tabell, og per mål under **Detaljer**.
@@ -138,7 +141,7 @@ Gjøres manuelt i et **duplikatprosjekt** med navn som starter med `MarkerPull_T
 
 1. `python3 tools/make_test_wav.py ~/MarkerPull-test.wav` lager en syntetisk 48 kHz WAV med klikk nøyaktig på hver cue og skriver forventede frames for 24, 25, 23.976 og 29.97.
 2. Lag testprosjektet, importer WAV-en og lag tidslinjer som dekker: utrimmet klipp, venstretrimmet klipp, samme klipp på to spor, ikke-null tidslinjestart (for eksempel 01:00:00:00) og ulik prosjekt- og tidslinje-FPS.
-3. Kopier `tools/phase0_probe.py` manuelt til Utility-mappen i testoppsettet og kjør den fra Workspace → Scripts → Utility. Den logger Python-runtime (Utility-menyens faktiske interpreter), wavinfo, ID-er, FPS-kilder, start, trim og speed. I et `MarkerPull_TEST_`-prosjekt kan den etter bekreftelse skrive testmarkører etter hver hypotese (Media Pool med prosjekt- og klipp-FPS, forekomst klipprelativ og absolutt) og lese dem tilbake.
+3. Kopier `tools/phase0_probe.py` manuelt til Utility-mappen i testoppsettet og kjør den fra Workspace → Scripts. Den logger Python-runtime (Utility-menyens faktiske interpreter), wavinfo, ID-er, FPS-kilder, start, trim og speed. I et `MarkerPull_TEST_`-prosjekt kan den etter bekreftelse skrive testmarkører etter hver hypotese (Media Pool med prosjekt- og klipp-FPS, forekomst klipprelativ og absolutt) og lese dem tilbake.
 4. Kontroller visuelt hvilken farge som treffer klikkene i bølgeformen, både i Media Pool/kildeviser og på tidslinjen, og om Media Pool-markører vises på eksisterende tidslinjeklipp.
 5. Legg målt profil inn i `VERIFIED_PROFILES` i `src/MarkerPull.py` med henvisning til rapporten, kjør testene og `python3 scripts/build_setup.py`.
 

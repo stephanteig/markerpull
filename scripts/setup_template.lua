@@ -2,7 +2,7 @@
 -- Selvstendig installer for MarkerPull %%VERSION%%, %%VARIANT%%-versjonen
 --
 -- BRUK:
---   1. Åpne DaVinci Resolve og gå til Fusion-siden
+--   1. Åpne et prosjekt i DaVinci Resolve
 --   2. Åpne scripting-konsollen (Workspace > Console)
 --   3. Dra denne filen inn i konsollvinduet
 --
@@ -11,7 +11,7 @@
 -- nekter å overskrive ukjente eller lokalt endrede filer. Lua- og Python-versjonen
 -- har hver sin installer og hver sin fil, og påvirker ikke hverandre. Installereren
 -- installerer ingen pakker. Om scriptet faktisk laster bekreftes først når det
--- åpnes fra Workspace > Scripts > Utility.
+-- åpnes fra Workspace > Scripts.
 
 local M = {}
 M.SCRIPT_NAME = "%%SCRIPT_NAME%%"
@@ -331,7 +331,7 @@ function M.describe(result, install_dir)
     msg = msg .. "\n\nFil: " .. result.dest
     if result.backup then msg = msg .. "\nBackup av forrige versjon: " .. result.backup end
     if result.mode_warning then msg = msg .. "\n\nAdvarsel: " .. result.mode_warning end
-    msg = msg .. "\n\nÅpne: Workspace > Scripts > Utility > " .. M.MENU_NAME
+    msg = msg .. "\n\nÅpne: Workspace > Scripts > " .. M.MENU_NAME
         .. " (start Resolve på nytt om den mangler).\n" .. M.RUNTIME_TEXT
     if M.fs.exists(install_dir .. M.SEP .. M.OTHER_SCRIPT_NAME) then
         msg = msg .. "\n\n" .. M.OTHER_VARIANT .. "-versjonen er også installert og er ikke endret. Den heter "
@@ -349,7 +349,7 @@ end
 
 local fusion_obj = fu or fusion
 if not fusion_obj or not bmd then
-    print("MarkerPull Setup må kjøres fra Fusion-konsollen i DaVinci Resolve. Ingenting er endret.")
+    print("MarkerPull Setup må kjøres fra konsollen i DaVinci Resolve. Ingenting er endret.")
     do return end
 end
 local mapped = nil

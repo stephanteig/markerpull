@@ -1,4 +1,4 @@
-"""MarkerPull Fase 0-probe. Kjøres fra Workspace -> Scripts -> Utility i et ISOLERT testmiljø.
+"""MarkerPull Fase 0-probe. Kjøres fra Workspace -> Scripts i et ISOLERT testmiljø.
 
 Kopier filen manuelt til Utility-mappen i et testoppsett (ikke via installereren).
 
