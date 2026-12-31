@@ -13,8 +13,18 @@
   WAV-lesing (`read_wav_cues`, `CueCache`) → skrivefri skanning (`scan_context`) → skrivefri plan (`build_plan`) → utføring med fersk kontroll (`execute_plan`) → UIManager (`run_ui`).
 - Import av modulen gjør ingen Resolve-kall. Utility-menyen kjører filen med `fusion`/`bmd`/`resolve` som globale navn; da åpnes dialogen. `python3 src/MarkerPull.py [--diagnose | --read-wav FIL]` er skrivefri CLI.
 - `VERIFIED_PROFILES` er Fase 0-registeret. Versjoner uten oppføring = skriving sperret, forhåndsvisning merket «hypotese». 21.2.0.6 er målt, se `docs/fase0-21.2.0.6.md`.
-- Installer: `scripts/build_setup.py` + `scripts/setup_template.lua` → `MarkerPull_Setup.lua`. Rediger aldri den genererte filen. `scripts/known_payloads.json` lister kjente eldre payloads (oppdateres med `--refresh-known`).
+- Installere: `scripts/build_setup.py` (`VARIANTS`) + `scripts/setup_template.lua` → `MarkerPull_Setup_Lua.lua` og `MarkerPull_Setup_Python.lua`. Rediger aldri de genererte filene. `scripts/known_payloads.json` lister kjente eldre payloads per versjon (oppdateres med `--refresh-known`).
+- Installert filnavn er `MarkerPull Lua.lua` og `MarkerPull.py`. Versjonene kan ligge side om side, og en installer rører aldri den andres fil.
 - Fase 0-verktøy: `tools/make_test_wav.py` (syntetisk WAV) og `tools/phase0_probe.py` (måling fra Utility-menyen).
+
+## Lua-versjonen (`src/MarkerPull.lua`)
+- Full port med samme oppførsel som `src/MarkerPull.py`. Endres regler, tekster eller vindu i den ene, endres begge; `tests/test_lua_parity.py` krever likhet (bortsett fra runtime-linjen og markørfarger, som bare finnes i Lua).
+- Kjernen returneres med `MARKERPULL_TEST=1`. `fuscript -l lua` kjører den uten at Resolve er åpen.
+- Resolve gir hvert Lua-script eget miljø: slå opp `fusion`, `bmd` og `Resolve` direkte, aldri via `_G`.
+- API- og UI-kall bruker kolon, og `UIDispatcher` punktum. `AddChild` brukes fordi `AddChildren` ikke er sett i Lua.
+- `bmd.readdir(sti)[1]` gir `Size` og `WriteTime` (hele sekunder). Fingeravtrykket tar også med innholdet i metadata-chunkene.
+- Farger: `MARKER_COLORS`, `cand.color` (valgt) og `cand.existing_color` (lest fra Resolve). Farger er utenfor plansignaturen og endrer aldri eksisterende markører.
+- Rader kobles til markører med usynlig `WhatsThis[0]`. `ItemClicked` gir `ev.column`. `Geometry` er relativ til gruppen; bruk `MapToGlobal` for skjermposisjon. `min-height` i stilark overstyrer `MinimumSize`.
 
 ## Resolve API-fakta brukt
 - `MediaPoolItem`/`TimelineItem.AddMarker(frameId, color, name, note, duration, customData)` returnerer bool. Bare `True` teller som suksess.

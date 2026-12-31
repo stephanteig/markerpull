@@ -2,7 +2,9 @@
 
 Utility-script for DaVinci Resolve Studio som leser WAV cue points (for eksempel fra Røde Caster Pro) og legger dem inn som markører på Media Pool-klippene i aktiv tidslinje.
 
-## Status for 2.1.1
+MarkerPull finnes i to versjoner med samme funksjoner og hver sin installer. Lua-versjonen trenger ingen ekstra installasjon og kan i tillegg velge markørfarger. Se [Installasjon](#installasjon).
+
+## Status for 2.1.1 (Python)
 
 Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplisitt filvalg, bevaring av eksisterende markører og trygg installer. **Skriving er åpen for Resolve Studio 21.2.0.6 og sperret for versjoner der markørplasseringen ikke er målt** (se [Fase 0](#fase-0-måling-før-skriving-åpnes)). For umålte versjoner viser MarkerPull forhåndsvisning med beregnede frames merket «hypotese», men knappen Importer forblir deaktivert.
 
@@ -12,9 +14,24 @@ Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplis
 |---|---|
 | WAV-lesing, FPS-regning, plan, preflight, skriveutfall | Enhetstester og mock av Resolve-API bestått lokalt |
 | Nytt vindu (2.1.0) | Testet mot mock av UIManager og kjørt i Resolves UIManager med oppdiktede data. Import fra det installerte vinduet i Resolve 21.2.0.6 er bekreftet manuelt av bruker 30. desember 2026 |
-| Installer (Lua) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper. Ikke kjørt i Resolve |
+| Installere (én per versjon) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper, også hele dialogen i Resolves UIManager. Ikke dratt inn i Fusion-konsollen for hånd ennå |
 | Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
 | Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
+
+## Lua-versjonen (3.1.0, under utprøving)
+
+`src/MarkerPull.lua` er hele MarkerPull skrevet i Lua: samme vindu, regler og markørtagger, men uten Python og wavinfo. Markører importert med Python-versjonen gjenkjennes, fordi kilde-ID-en er den samme.
+
+| Område | Status |
+|---|---|
+| Lesing, plan, import og vindu | Sammenlignet automatisk med Python-versjonen mot mock av Resolve og UIManager, med syntetiske WAV-filer |
+| Oppstart, vindu og import i Resolve 21.2.0.6 | Bekreftet manuelt av bruker 31. desember 2026, og kjørt automatisk mot et testprosjekt med syntetisk lyd |
+| Markørfarger | Alle 16 farger er skrevet og lest tilbake i Resolve 21.2.0.6 |
+| Windows | Ikke testet. Filstier med æøå kan være et problem der |
+
+**Farger (bare i Lua):** Raden «Farge på alle» over kolonnene setter samme farge på alle nye markører. Klikk på fargeruten ved siden av en markør for å gi bare den en egen farge. Valgene gjelder til vinduet lukkes. Markører som allerede finnes i Resolve viser sin egen farge og endres aldri.
+
+Ellers er den eneste synlige forskjellen at **Detaljer** viser LuaJIT i stedet for Python og wavinfo. Skriving er åpen for de samme versjonene; målingen i fase 0 ble gjort fra Python og gjelder Resolves egne frames.
 
 ## Kompatibilitet
 
@@ -28,27 +45,39 @@ Resolve 21.1 og nyere har en innebygd Python 3.14 (`ResolvePython`) uten pip. P�
 
 ## Installasjon
 
-1. Last ned `MarkerPull_Setup.lua`.
-2. Åpne DaVinci Resolve, gå til Fusion-siden og åpne konsollen (Workspace → Console).
-3. Dra `MarkerPull_Setup.lua` inn i konsollvinduet.
+Velg versjon:
 
-Installereren:
+| | Lua | Python |
+|---|---|---|
+| Installer | `MarkerPull_Setup_Lua.lua` | `MarkerPull_Setup_Python.lua` |
+| Navn i menyen | MarkerPull Lua | MarkerPull |
+| Krever i tillegg | Ingenting | Python og `wavinfo` 4.x |
+| Markørfarger | Ja | Nei, alltid blå |
+
+Velg Lua hvis du ikke har en grunn til å bruke Python. Begge kan være installert samtidig: hver installer rører bare sin egen fil, og versjonene kjenner igjen hverandres markører.
+
+1. Last ned installeren for versjonen du vil ha.
+2. Åpne DaVinci Resolve, gå til Fusion-siden og åpne konsollen (Workspace → Console).
+3. Dra filen inn i konsollvinduet.
+
+Begge installerne:
 
 - slår opp `Scripts:Utility` via Fusion og installerer bare hvis stien er brukerens dokumenterte Utility-mappe:
   - macOS: `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility`
   - Windows: `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility`
 - skriver til en midlertidig fil, kontrollerer innholdet og bytter deretter inn filen
+- lar den andre versjonen være i fred, og sier fra hvis den også er installert
 - setter filrettigheter 644 på installert fil og backup uavhengig av umask (via LuaJIT FFI, ingen shell), og varsler i dialogen hvis det ikke lykkes
 - tar byteidentisk backup av en kjent eldre MarkerPull-versjon i `…/DaVinci Resolve/MarkerPull Backups/` (utenfor Scripts-menyen) før oppgradering
-- nekter å overskrive en `MarkerPull.py` som ikke er en kjent, uendret MarkerPull-versjon
+- nekter å overskrive en `MarkerPull.py` eller `MarkerPull Lua.lua` som ikke er en kjent, uendret MarkerPull-versjon
 - avinstallerer bare etter bekreftelse og bare en kjent, uendret fil. Backups beholdes
-- installerer **ingen** Python-pakker og kjører ingen shell-kommandoer
+- installerer **ingen** pakker og kjører ingen shell-kommandoer
 
-Dialogen skiller mellom tre ting: filen er kopiert, scriptet er synlig i menyen (kontroller Workspace → Scripts → Utility, start Resolve på nytt ved behov) og runtime er bekreftet (først når MarkerPull åpnes fra menyen og viser Python og wavinfo).
+Dialogen skiller mellom tre ting: filen er kopiert, scriptet er synlig i menyen (kontroller Workspace → Scripts → Utility, start Resolve på nytt ved behov) og runtime er bekreftet (først når MarkerPull åpnes fra menyen).
 
-### wavinfo
+### wavinfo (bare Python-versjonen)
 
-MarkerPull trenger `wavinfo` 4.x i den Python-en Utility-menyen faktisk bruker. Åpne MarkerPull fra menyen: **Detaljer** viser Python-versjon, prefix og om wavinfo kan importeres. Mangler den, viser MarkerPull en kommando **bare** når den kjørende Python-en er gjenkjent og brukerens site-packages ligger på importstien, for eksempel for python.org 3.10 på macOS:
+Python-versjonen trenger `wavinfo` 4.x i den Python-en Utility-menyen faktisk bruker. Åpne MarkerPull fra menyen: **Detaljer** viser Python-versjon, prefix og om wavinfo kan importeres. Mangler den, viser MarkerPull en kommando **bare** når den kjørende Python-en er gjenkjent og brukerens site-packages ligger på importstien, for eksempel for python.org 3.10 på macOS:
 
 ```sh
 "/Library/Frameworks/Python.framework/Versions/3.10/bin/python3.10" -m pip install --user "wavinfo>=4,<5"
@@ -86,7 +115,7 @@ Forrige versjon (`b3cbd6f`/`22c572f`) skrev automatisk både til Media Pool-klip
 
 ## Rollback
 
-1. Kopier den nyeste filen fra `…/DaVinci Resolve/MarkerPull Backups/` tilbake til Utility-mappen som `MarkerPull.py`.
+1. Finn den nyeste filen for versjonen din i `…/DaVinci Resolve/MarkerPull Backups/`. Kopier den tilbake til Utility-mappen som `MarkerPull.py` (Python) eller `MarkerPull Lua.lua` (Lua).
 2. Start Resolve på nytt eller oppdater Scripts-menyen og åpne MarkerPull for å bekrefte versjonen i vindustittelen.
 
 En script-rollback endrer ingen markører i Resolve. Markører lagt inn i testprosjekter fjernes ved å forkaste duplikatprosjektet.
@@ -111,4 +140,4 @@ python3 src/MarkerPull.py --read-wav FIL.wav     # skrivefri lesing av cues
 python3 src/MarkerPull.py --diagnose             # skrivefri diagnostikk mot kjørende Resolve
 ```
 
-`scripts/build_setup.py` og `scripts/setup_template.lua` er kilden til `MarkerPull_Setup.lua`; den genererte filen redigeres aldri manuelt. Bygget er deterministisk. `python3 scripts/build_setup.py --refresh-known` oppdaterer listen over kjente tidligere payloads fra git-historikken. Lua-testene bruker `luajit` eller Resolves `fuscript` hvis det finnes, og skriver kun i tempmapper.
+`scripts/build_setup.py` og `scripts/setup_template.lua` er kilden til begge installerne; de genererte filene redigeres aldri manuelt. Bygg på nytt etter endringer i `src/MarkerPull.lua` eller `src/MarkerPull.py`. Bygget er deterministisk. `python3 scripts/build_setup.py --refresh-known` oppdaterer listen over kjente tidligere payloads fra git-historikken. Lua-testene bruker `luajit` eller Resolves `fuscript` hvis det finnes, og skriver kun i tempmapper.

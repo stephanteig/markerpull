@@ -38,23 +38,26 @@ def lua_cmd(lua, script):
 
 
 class BuildTests(unittest.TestCase):
-    def test_deterministic_build(self):
-        src = build_setup.read_source()
-        known = build_setup.load_known()
-        a, _, _ = build_setup.build_lua(src, known)
-        b, _, _ = build_setup.build_lua(src, known)
-        self.assertEqual(a, b)
+    def test_checked_in_installers_match_generator(self):
+        for variant, v in build_setup.VARIANTS.items():
+            with self.subTest(variant):
+                src, known = build_setup.read_source(variant), build_setup.load_known(variant)
+                lua, _, _ = build_setup.build_lua(variant, src, known)
+                self.assertEqual(lua, build_setup.build_lua(variant, src, known)[0])
+                with open(os.path.join(REPO, v["setup"]), "rb") as f:
+                    self.assertEqual(f.read(), lua, "Kjør python3 scripts/build_setup.py")
+                head = lua[:lua.index(b"M.PAYLOAD = ")] + lua[lua.index(b"-- ---- Plattform"):]
+                self.assertNotIn(b"%%", head.replace(b"%%%%", b""), "malfelt som ikke er fylt ut")
 
-    def test_checked_in_lua_matches_generator(self):
-        src = build_setup.read_source()
-        lua, _, _ = build_setup.build_lua(src, build_setup.load_known())
-        with open(os.path.join(REPO, "MarkerPull_Setup.lua"), "rb") as f:
-            self.assertEqual(f.read(), lua, "Kjør python3 scripts/build_setup.py")
+    def test_variants_do_not_share_files_or_menu_names(self):
+        for key in ("setup", "script", "menu"):
+            self.assertEqual(len({v[key].lower() for v in build_setup.VARIANTS.values()}), 2, key)
 
     def test_delimiter_not_in_payload(self):
-        content = build_setup.read_source().decode("utf-8")
-        level = build_setup.long_string_level(content)
-        self.assertNotIn("]" + "=" * level + "]", content)
+        for variant in build_setup.VARIANTS:
+            content = build_setup.read_source(variant).decode("utf-8")
+            level = build_setup.long_string_level(content)
+            self.assertNotIn("]" + "=" * level + "]", content)
         self.assertEqual(build_setup.long_string_level("a ]=] b ]==] c"), 3)
 
     def test_no_pip_or_shell_in_installer(self):
@@ -64,9 +67,10 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn(bad, tpl)
 
     def test_source_has_unicode_and_lf_only(self):
-        data = build_setup.read_source()
-        self.assertNotIn(b"\r", data)
-        self.assertIn("æ".encode("utf-8"), data)
+        for variant in build_setup.VARIANTS:
+            data = build_setup.read_source(variant)
+            self.assertNotIn(b"\r", data)
+            self.assertIn("æ".encode("utf-8"), data)
 
     def test_import_has_no_side_effects(self):
         out = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, 'src'); import MarkerPull"],
@@ -91,18 +95,22 @@ class BuildTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-@unittest.skipUnless(find_lua(), "LuaJIT/fuscript ikke tilgjengelig")
-class LuaInstallerTests(unittest.TestCase):
+class InstallerScenarios:
+    """Samme scenarier for begge installerne."""
+    variant = None
+
+    def historic(self):
+        raise NotImplementedError
+
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="markerpull lua ")
         self.home = os.path.join(self.tmp, "Brukær med mellomrom")
         os.makedirs(self.home)
         self.out = os.path.join(self.tmp, "out")
         os.makedirs(self.out)
-        # Kjent eldre payload: b3cbd6f installert av forrige generator (kilde + "\n")
-        old = subprocess.run(["git", "-C", REPO, "show", "b3cbd6f:src/MarkerPull.py"],
-                             capture_output=True, check=True).stdout + b"\n"
-        self.old_path = os.path.join(self.tmp, "old.py")
+        self.script = build_setup.VARIANTS[self.variant]["script"]
+        old = self.historic()
+        self.old_path = os.path.join(self.tmp, "old")
         with open(self.old_path, "wb") as f:
             f.write(old)
         # Symlenke-scenario
@@ -110,17 +118,18 @@ class LuaInstallerTests(unittest.TestCase):
         if hasattr(os, "symlink") and not sys.platform.startswith("win"):
             self.linkdir = os.path.join(self.tmp, "lenke", "Fusion", "Scripts", "Utility")
             os.makedirs(self.linkdir)
-            self.link_target = os.path.join(self.tmp, "ekte-mål.py")
+            self.link_target = os.path.join(self.tmp, "ekte-mål")
             with open(self.link_target, "wb") as f:
                 f.write(old)
-            os.symlink(self.link_target, os.path.join(self.linkdir, "MarkerPull.py"))
+            os.symlink(self.link_target, os.path.join(self.linkdir, self.script))
         self.old = old
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_installer_scenarios(self):
-        env = dict(os.environ, MP_SETUP=os.path.join(REPO, "MarkerPull_Setup.lua"),
+        env = dict(os.environ, MP_SETUP=os.path.join(REPO, build_setup.VARIANTS[self.variant]["setup"]),
+                   MP_NAME=self.script,
                    MARKERPULL_SETUP_TEST="1", MP_OUT=self.out, MP_OLD=self.old_path, MP_HOME=self.home,
                    MP_LINKDIR=self.linkdir)
         # umask 0 som i Resolve/fuscript: installereren må selv sette 0644
@@ -132,9 +141,9 @@ class LuaInstallerTests(unittest.TestCase):
         self.assertFalse(fails, proc.stdout + proc.stderr)
         self.assertIn("FAILURES 0", lines, proc.stdout + proc.stderr)
         # Payload ekstrahert fra Lua er byte-identisk med kilden
-        with open(os.path.join(self.out, "payload.py"), "rb") as f:
+        with open(os.path.join(self.out, "payload"), "rb") as f:
             payload = f.read()
-        self.assertEqual(payload, build_setup.read_source())
+        self.assertEqual(payload, build_setup.read_source(self.variant))
         # Lua-hash == Python-hash
         lua_hash = [l.split()[1] for l in lines if l.startswith("LUAHASH")][0]
         self.assertEqual(lua_hash, build_setup.payload_hash(payload))
@@ -153,13 +162,34 @@ class LuaInstallerTests(unittest.TestCase):
             self.assertTrue(modes)
             self.assertTrue(all(m & 0o022 == 0 for m in modes), [oct(m) for m in modes])
             if self.linkdir:
-                installed = os.path.join(self.linkdir, "MarkerPull.py")
+                installed = os.path.join(self.linkdir, self.script)
                 self.assertEqual(os.stat(installed).st_mode & 0o777, 0o644)
         if self.linkdir:
-            link = os.path.join(self.linkdir, "MarkerPull.py")
+            link = os.path.join(self.linkdir, self.script)
             self.assertFalse(os.path.islink(link), "lenken erstattes av vanlig fil")
             with open(self.link_target, "rb") as f:
                 self.assertEqual(f.read(), self.old, "lenkemålet skal være urørt")
+
+
+def git_show(spec):
+    return subprocess.run(["git", "-C", REPO, "show", spec], capture_output=True, check=True).stdout
+
+
+@unittest.skipUnless(find_lua(), "LuaJIT/fuscript ikke tilgjengelig")
+class PythonInstallerTests(InstallerScenarios, unittest.TestCase):
+    variant = "python"
+
+    def historic(self):
+        # b3cbd6f installert av forrige generator (kilde + "\n")
+        return git_show("b3cbd6f:src/MarkerPull.py") + b"\n"
+
+
+@unittest.skipUnless(find_lua(), "LuaJIT/fuscript ikke tilgjengelig")
+class LuaInstallerTests(InstallerScenarios, unittest.TestCase):
+    variant = "lua"
+
+    def historic(self):
+        return git_show("f3d1df6:src/MarkerPull.lua")  # 3.0.0, kopiert inn for hånd
 
 
 if __name__ == "__main__":
