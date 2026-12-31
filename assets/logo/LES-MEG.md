@@ -12,6 +12,7 @@ En markør med lyden inni. Se [presentasjon.png](presentasjon.png) for en oversi
 | Bare navnet | `navn-*` |
 | Appikon og profilbilde | `app-ikon` |
 | Nettleserfane og ikoner på 32 px eller mindre | `favicon` |
+| Forhåndsvisning når GitHub-lenken deles (1280 × 640) | `social-preview.png` |
 
 - `lys-bakgrunn` og `mork-bakgrunn` er fargeversjonene.
 - `svart` og `hvit` er for trykk og flater med én farge.
