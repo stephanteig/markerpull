@@ -16,18 +16,21 @@ Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplis
 | Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
 | Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
 
-## Lua-versjonen (3.0.0, under utprøving)
+## Lua-versjonen (3.1.0, under utprøving)
 
 `src/MarkerPull.lua` er hele MarkerPull skrevet i Lua: samme vindu, regler og markørtagger, men uten Python og wavinfo. Markører importert med Python-versjonen gjenkjennes, fordi kilde-ID-en er den samme.
 
 | Område | Status |
 |---|---|
 | Lesing, plan, import og vindu | Sammenlignet automatisk med Python-versjonen mot mock av Resolve og UIManager, med syntetiske WAV-filer |
-| Oppstart, vindu og import i den åpne Resolve-appen | Ikke testet ennå. Bruk et testprosjekt første gang |
+| Oppstart, vindu og import i Resolve 21.2.0.6 | Bekreftet manuelt av bruker 31. desember 2026, og kjørt automatisk mot et testprosjekt med syntetisk lyd |
+| Markørfarger | Alle 16 farger er skrevet og lest tilbake i Resolve 21.2.0.6 |
 | `MarkerPull_Setup.lua` | Installerer fortsatt Python-versjonen. Lua-filen kopieres manuelt til Utility-mappen |
 | Windows | Ikke testet. Filstier med æøå kan være et problem der |
 
-Den eneste synlige forskjellen er at **Detaljer** viser LuaJIT i stedet for Python og wavinfo. Skriving er åpen for de samme versjonene; målingen i fase 0 ble gjort fra Python og gjelder Resolves egne frames.
+**Farger (bare i Lua):** Raden «Farge på alle» over kolonnene setter samme farge på alle nye markører. Klikk på fargeruten ved siden av en markør for å gi bare den en egen farge. Valgene gjelder til vinduet lukkes. Markører som allerede finnes i Resolve viser sin egen farge og endres aldri.
+
+Ellers er den eneste synlige forskjellen at **Detaljer** viser LuaJIT i stedet for Python og wavinfo. Skriving er åpen for de samme versjonene; målingen i fase 0 ble gjort fra Python og gjelder Resolves egne frames.
 
 ## Kompatibilitet
 

@@ -333,6 +333,11 @@ class _Timeline(_Project):
         return True
 
 
+def lay_out(node):
+    """Lua har egen klikkhendelse på forhåndsvisningen; ellers er oppsettet likt."""
+    return node.replace("Tree(Events={ItemClicked=true};ID=PreviewList", "Tree(ID=PreviewList")
+
+
 # ---- scenarier ----
 
 RATE = 8000
@@ -534,12 +539,21 @@ class LuaParityTests(unittest.TestCase):
                              timeout=110, env=dict(os.environ, MARKERPULL_TEST="1"))
         return res.stdout + res.stderr
 
-    def compare(self, scenarios):
+    def lua_log(self, scenarios):
         script, out = os.path.join(self.tmp, "sc.lua"), os.path.join(self.tmp, "ut.txt")
         with open(script, "w", encoding="ascii") as f:
             f.write("local t = {}\n")
             f.writelines(f"t[{i}] = {lua_literal(sc)}\n" for i, sc in enumerate(scenarios, 1))
             f.write("return t\n")
+        printed = self.run_lua(RUNNER, LUA_SRC, script, out)
+        self.assertIn(f"FERDIG {len(scenarios)}", printed)
+        with open(out, encoding="utf-8", newline="\n") as f:
+            got = f.read().split("\n")[:-1]
+        self.assertFalse([l for l in got if l.startswith(("FORBUDT", "CRASH"))])
+        return got
+
+    def compare(self, scenarios):
+        """Lik logg fra begge versjonene. Linjer merket LUA gjelder farger, som Python ikke har."""
         expected = []
         for sc in scenarios:
             touched = dict((a["path"], read(a["path"])) for a in sc["actions"] if a["op"] == "append")
@@ -548,20 +562,16 @@ class LuaParityTests(unittest.TestCase):
             expected += PythonRun(fresh).execute()
             for path, data in touched.items():
                 write(path, data)
-        printed = self.run_lua(RUNNER, LUA_SRC, script, out)
-        self.assertIn(f"FERDIG {len(scenarios)}", printed)
-        with open(out, encoding="utf-8", newline="\n") as f:
-            got = f.read().split("\n")[:-1]
+        got = [l for l in self.lua_log(scenarios) if not l.startswith("LUA")]
         name = state = ""
         for i, (e, g) in enumerate(zip(expected, got)):
             if e.startswith("SCENARIO"):
                 name = e
             if e.startswith("STATE"):
                 state = e
-            if normalize(e) != normalize(g):
+            if normalize(e) != lay_out(normalize(g)):
                 self.fail(f"{name} / {state}, linje {i}\nPython: {e}\nLua:    {g}")
         self.assertEqual(len(expected), len(got))
-        self.assertFalse([l for l in got if l.startswith(("FORBUDT", "CRASH"))])
         return got
 
     def test_fixed_scenarios(self):
@@ -671,6 +681,62 @@ o:close()
         for word in ("DeleteMarker", "UpdateMarker", "timeline:AddMarker", "os.execute", "io.popen", "os.remove"):
             self.assertNotIn(word, code)
         self.assertNotRegex(code, r'io\.open\([^)]*"[wa]')
+
+    def test_marker_colors(self):
+        """Felles farge, egen farge per markør, og at eksisterende markører aldri endres."""
+        a, b = build_files(self.tmp)[0][:2]
+        row = lambda n, color=None, **kw: dict({"op": "row", "index": n, "color": color}, **kw)  # noqa: E731
+        common = lambda c: click("All" + c)  # noqa: E731
+        sc = lambda name, actions, markers=None: base(  # noqa: E731
+            name, [mpi(a, "M1", markers=markers or {}), mpi(b, "M2")], [item(1, "T1"), item(2, "T2")], [[1, 2]], actions)
+
+        def run(name, actions, markers=None):
+            lines = [l.split("\t") for l in self.lua_log([sc(name, actions, markers)])]
+            adds = [(l[2], int(l[3]), l[4]) for l in lines if l[0] == "ADD"]
+            return adds, lines
+
+        adds, _ = run("standard", [IMPORT])
+        self.assertEqual(set(c for _, _, c in adds), {"Blue"})
+        everyone = [x[:2] for x in adds]
+        for color in ("Cream", "Fuchsia"):
+            adds, lines = run("alle", [common(color), IMPORT])
+            self.assertEqual(adds, [x + (color,) for x in everyone])
+            self.assertIn(["LUA", "common", color], lines)
+        # Rad 2 er cue 2 på frame 50. Valget overlever nytt utvalg og Oppdater.
+        adds, lines = run("én", [row(2, "Red"), REFRESH, ALL, ALL, INSTANCES, INSTANCES, IMPORT, REFRESH])
+        self.assertEqual([x for x in adds if x[2] != "Blue"], [("M1", 50, "Red")])
+        self.assertIn(["LUA", "common", ""], lines, "ingen fellesfarge når de er ulike")
+        last = lines[max(i for i, l in enumerate(lines) if l[0] == "STATE"):]
+        self.assertIn(["LUA", "color", "Red", "Red"], last, "importert markør viser sin egen farge")
+        # Felles farge overstyrer tidligere enkeltvalg, og enkeltvalg etterpå overstyrer den.
+        adds, _ = run("begge", [row(1, "Red"), common("Mint"), row(2, "Sand"), IMPORT])
+        self.assertEqual([c for _, _, c in adds[:2]], ["Mint", "Sand"])
+        self.assertEqual(set(c for _, _, c in adds[2:]), {"Mint"})
+        # Fargerutene tegnes på nytt hver gang, og et nytt valg virker også etter ny forhåndsvisning.
+        _, lines = run("to ganger", [common("Red"), common("Mint")])
+        last = lines[max(i for i, l in enumerate(lines) if l[0] == "STATE"):]
+        self.assertEqual(set(l[2] for l in last if l[:2] == ["LUA", "color"]), {"Mint", ""},
+                         "bare raden som tapte en kollisjon er uten farge")
+        adds, lines = run("etter utvalg", [ALL, ALL, row(1, "Red"), IMPORT])
+        self.assertEqual(adds[0], ("M1", 0, "Red"))
+        self.assertIn(["LUA", "move", "713", "286"], lines, "rett under fargeruten")
+        # Tidslinjeklippet har eget valg.
+        adds, _ = run("forekomst", [INSTANCES, row(5, "Lemon"), IMPORT])
+        self.assertEqual([x for x in adds if x[2] != "Blue"], [("T1", 0, "Lemon")])
+        # Eksisterende markører: fargen vises, men kan ikke velges, og markøren står urørt.
+        manual = {0: {"name": "Manuell", "color": "Purple"}}
+        adds, lines = run("eksisterende", [row(1, "Red"), common("Green"), IMPORT], manual)
+        self.assertNotIn(0, [f for uid, f, _ in adds if uid == "M1"])
+        self.assertIn(["LUA", "picker", "false"], lines)
+        self.assertIn(["LUA", "color", "Purple", "Purple"], lines)
+        # Klikk i andre kolonner, etter import og på rader som ikke finnes, gjør ingenting.
+        adds, lines = run("ingen effekt", [row(1, "Red", column=0), row(1, "Red", column=4), row(99, "Red"),
+                                           IMPORT, row(1, "Red"), common("Cyan"), REFRESH, common("Rose")])
+        self.assertEqual(set(c for _, _, c in adds), {"Blue"})
+        self.assertNotIn(["LUA", "picker", "true"], lines)
+        # Palettens valg etter at raden er borte: ingen krasj, ingen endring.
+        adds, _ = run("palett åpen", [row(1), ALL, click("OneRed"), ALL, IMPORT])
+        self.assertEqual(set(c for _, _, c in adds), {"Blue"})
 
     def test_plan_can_only_be_used_once(self):
         """Den indre sperren, uavhengig av at vinduet også forkaster planen."""

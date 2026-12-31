@@ -17,12 +17,13 @@
 - Fase 0-verktøy: `tools/make_test_wav.py` (syntetisk WAV) og `tools/phase0_probe.py` (måling fra Utility-menyen).
 
 ## Lua-versjonen (`src/MarkerPull.lua`)
-- Full port med samme oppførsel som `src/MarkerPull.py`. Endres regler, tekster eller vindu i den ene, endres begge; `tests/test_lua_parity.py` krever likhet (bortsett fra runtime-linjen).
+- Full port med samme oppførsel som `src/MarkerPull.py`. Endres regler, tekster eller vindu i den ene, endres begge; `tests/test_lua_parity.py` krever likhet (bortsett fra runtime-linjen og markørfarger, som bare finnes i Lua).
 - Kjernen returneres med `MARKERPULL_TEST=1`. `fuscript -l lua` kjører den uten at Resolve er åpen.
 - Resolve gir hvert Lua-script eget miljø: slå opp `fusion`, `bmd` og `Resolve` direkte, aldri via `_G`.
 - API- og UI-kall bruker kolon, og `UIDispatcher` punktum. `AddChild` brukes fordi `AddChildren` ikke er sett i Lua.
 - `bmd.readdir(sti)[1]` gir `Size` og `WriteTime` (hele sekunder). Fingeravtrykket tar også med innholdet i metadata-chunkene.
-- Ikke kjørt i den åpne appen ennå.
+- Farger: `MARKER_COLORS`, `cand.color` (valgt) og `cand.existing_color` (lest fra Resolve). Farger er utenfor plansignaturen og endrer aldri eksisterende markører.
+- Rader kobles til markører med usynlig `WhatsThis[0]`. `ItemClicked` gir `ev.column`. `Geometry` er relativ til gruppen; bruk `MapToGlobal` for skjermposisjon. `min-height` i stilark overstyrer `MinimumSize`.
 
 ## Resolve API-fakta brukt
 - `MediaPoolItem`/`TimelineItem.AddMarker(frameId, color, name, note, duration, customData)` returnerer bool. Bare `True` teller som suksess.

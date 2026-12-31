@@ -137,7 +137,7 @@ end
 local raw = setmetatable({}, { __mode = "k" })
 local function new_item()
     local p = { Text = {}, TextColor = {}, ToolTip = {}, CheckState = {}, Hidden = false, Expanded = false,
-        FirstColumnSpanned = false }
+        FirstColumnSpanned = false, WhatsThis = {} }
     local children = {}
     local it = strict("TreeItem", p, { AddChild = function(c) children[#children + 1] = c end })
     raw[it] = { p = p, children = children }
@@ -146,7 +146,7 @@ end
 
 local PROPS = {
     Label = { "ID", "Text", "Weight", "StyleSheet", "Alignment", "WordWrap", "MinimumSize" },
-    Button = { "ID", "Text", "Weight", "StyleSheet", "ToolTip", "MinimumSize" },
+    Button = { "ID", "Text", "Weight", "StyleSheet", "ToolTip", "MinimumSize", "MaximumSize" },
     CheckBox = { "ID", "Text", "Weight" },
     TextEdit = { "ID", "Text", "Weight", "ReadOnly", "Hidden", "MinimumSize", "MaximumSize", "StyleSheet" },
     Tree = { "ID", "Weight", "RootIsDecorated", "UniformRowHeights", "SortingEnabled", "StyleSheet",
@@ -170,7 +170,9 @@ local function describe(kind, props, children)
     local t = {}
     for _, k in ipairs(keys) do t[#t + 1] = k .. "=" .. (k == "WindowTitle" and "MarkerPull" or txt(props[k])) end
     local c = {}
-    for i, child in ipairs(children or {}) do c[i] = raw[child].layout end
+    for _, child in ipairs(children or {}) do
+        if raw[child].id ~= "ColorRow" then c[#c + 1] = raw[child].layout end -- finnes bare i Lua
+    end
     return kind .. "(" .. table.concat(t, ";") .. ")[" .. table.concat(c, "") .. "]"
 end
 
@@ -184,13 +186,16 @@ local function make_ui()
             for k in pairs(props) do assert(ok[k], kind .. " fikk ukjent egenskap " .. tostring(k)) end
             local rows = {}
             local p = { Text = props.Text or "", PlainText = props.Text or "", Enabled = true, Checked = false,
-                Hidden = props.Hidden or false, ColumnCount = 0, ColumnWidth = {} }
+                Hidden = props.Hidden or false, ColumnCount = 0, ColumnWidth = {}, StyleSheet = props.StyleSheet or "",
+                Geometry = { 0, 55, 593, 405 } }
             local methods = {}
             if kind == "Tree" then
                 methods.NewItem = new_item
                 methods.SetHeaderItem = function(h) rows.header = h end
                 methods.Clear = function() for i = #rows, 1, -1 do rows[i] = nil end end
                 methods.AddTopLevelItem = function(it) rows[#rows + 1] = it end
+                methods.MapToGlobal = function() return { 493, 214 } end
+                methods.VisualItemRect = function(it) assert(raw[it]); return { 0, 20, 100, 20 } end
                 methods.InsertTopLevelItem = function(i, it)
                     if current.sc.no_insert then error("InsertTopLevelItem finnes ikke") end
                     assert(i >= 0 and i <= #rows)
@@ -230,11 +235,14 @@ local function run(sc)
         for tone, v in pairs(M.TONE_RGBA) do if v == c then return tone end end
         return "-"
     end
-    local function cells(it)
+    -- Fargekolonnen finnes bare i Lua og logges for seg, så resten kan sammenlignes med Python.
+    local ALL, WITHOUT_COLOR = { 0, 1, 2, 3 }, { 0, 2, 3, 4 }
+    local function cells(it, cols)
         local p, t = raw[it].p, {}
-        for c = 0, 3 do t[#t + 1] = p.Text[c] or "" end
-        for c = 0, 3 do t[#t + 1] = color(p.TextColor[c]) end
-        for c = 0, 3 do t[#t + 1] = p.ToolTip[c] or "" end
+        cols = cols or ALL
+        for _, c in ipairs(cols) do t[#t + 1] = p.Text[c] or "" end
+        for _, c in ipairs(cols) do t[#t + 1] = color(p.TextColor[c]) end
+        for _, c in ipairs(cols) do t[#t + 1] = p.ToolTip[c] or "" end
         t[#t + 1] = p.CheckState[0] or "-"
         return unpack(t)
     end
@@ -245,12 +253,22 @@ local function run(sc)
             log(id, P(id).Text, P(id).Enabled)
         end
         for _, id in ipairs({ "RefreshBtn", "InstancesChk" }) do log(id, P(id).Enabled) end
+        local active = {}
+        for _, c in ipairs(M.MARKER_COLORS) do
+            if P("All" .. c[1]).StyleSheet:find("solid #ffffff", 1, true) then active[#active + 1] = c[1] end
+        end
+        log("LUA", "common", table.concat(active, ","))
         log("Details", P("DetailsText").Hidden, P("DetailsText").PlainText)
         for _, row in ipairs(raw[items.FileList].rows) do log("FILE", cells(row)) end
         for _, g in ipairs(raw[items.PreviewList].rows) do
             if not raw[g].p.Hidden then
-                log("GROUP", raw[g].p.Expanded, cells(g))
-                for _, c in ipairs(raw[g].children) do log("ROW", raw[c].p.FirstColumnSpanned, cells(c)) end
+                log("GROUP", raw[g].p.Expanded, cells(g, WITHOUT_COLOR))
+                for _, c in ipairs(raw[g].children) do
+                    log("ROW", raw[c].p.FirstColumnSpanned, cells(c, WITHOUT_COLOR))
+                    local p, name = raw[c].p, "-"
+                    for n, v in pairs(M.COLOR_RGBA) do if v == p.TextColor[1] then name = n end end
+                    log("LUA", "color", p.Text[1] == "■" and name or "", p.ToolTip[1] or "")
+                end
             end
         end
     end
@@ -259,7 +277,19 @@ local function run(sc)
         click("ImportBtn"); click("RefreshBtn"); click_file(1)
     end
 
-    local dlg = { On = On }
+    local dlg = { On = On, Geometry = { 100, 100, 1000, 640 } }
+    -- Raden i forhåndsvisningen, talt over synlige markørrader.
+    local function click_row(n, column)
+        for _, g in ipairs(raw[items.PreviewList].rows) do
+            if not raw[g].p.Hidden then
+                for _, c in ipairs(raw[g].children) do
+                    n = n - 1
+                    if n == 0 then On.PreviewList.ItemClicked({ item = c, column = column or 1 }); return end
+                end
+            end
+        end
+    end
+    local picker_open = false
     function dlg.GetItems(me) assert(me == dlg); return items end
     function dlg.Show(me) assert(me == dlg) end
     function dlg.Hide(me) assert(me == dlg) end
@@ -268,6 +298,15 @@ local function run(sc)
     function disp.ExitLoop(me) assert(me == disp) end
     function disp.AddWindow(me, props, children)
         assert(me == disp)
+        if props.ID == "ColorWin" then
+            local pop = { On = On }
+            for _, c in ipairs(children) do collect(c) end
+            function pop.GetItems(p) assert(p == pop); return items end
+            function pop.Move(p, at) assert(p == pop); log("LUA", "move", at[1], at[2]) end
+            function pop.Show(p) assert(p == pop); picker_open = true end
+            function pop.Hide(p) assert(p == pop); picker_open = false end
+            return pop
+        end
         for _, c in ipairs(children) do collect(c) end
         if sc.layout then log("LAYOUT", describe("Window", props, children)) end
         return dlg
@@ -279,6 +318,10 @@ local function run(sc)
             if a.op == "click" then click(a.id)
             elseif a.op == "file" then click_file(a.index)
             elseif a.op == "instances" then P("InstancesChk").Checked = not P("InstancesChk").Checked; click("InstancesChk")
+            elseif a.op == "row" then
+                click_row(a.index, a.column)
+                log("LUA", "picker", picker_open)
+                if picker_open and a.color then click("One" .. a.color) end
             elseif a.op == "set" then sc[a.key] = a.value
             elseif a.op == "mpi" then sc.mpis[a.index][a.key] = a.value
             elseif a.op == "ti" then sc.tis[a.index][a.key] = a.value

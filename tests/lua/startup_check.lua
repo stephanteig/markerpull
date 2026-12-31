@@ -9,7 +9,7 @@ local function run(opt)
     local ui = setmetatable({}, { __index = function(_, kind)
         return function(_, props, children)
             local w = { kind = kind, props = props, children = children, ColumnWidth = {} }
-            function w.NewItem() return { Text = {}, TextColor = {}, ToolTip = {}, CheckState = {}, AddChild = function() end } end
+            function w.NewItem() return { Text = {}, TextColor = {}, ToolTip = {}, CheckState = {}, WhatsThis = {}, AddChild = function() end } end
             w.SetHeaderItem, w.Clear, w.AddTopLevelItem = function() end, function() end, function() end
             return w
         end

@@ -14,9 +14,20 @@ local floor, fmt = math.floor, string.format
 
 local M = {}
 
-M.VERSION = "3.0.0"
-M.MARKER_COLOR = "Blue"
+M.VERSION = "3.1.0"
 M.TAG_PREFIX = "markerpull/1"
+
+-- Resolves egne markørfarger, i samme rekkefølge som i Resolves markørdialog.
+-- Navnet sendes til AddMarker; fargekoden brukes bare i dette vinduet.
+M.MARKER_COLORS = {
+    { "Blue", "#007fe3" }, { "Cyan", "#00ced0" }, { "Green", "#00ad00" }, { "Yellow", "#f09d00" },
+    { "Red", "#e12401" }, { "Pink", "#ff44c8" }, { "Purple", "#9013fe" }, { "Fuchsia", "#c02e6f" },
+    { "Rose", "#ffa1b9" }, { "Lavender", "#a193c8" }, { "Sky", "#92e2fd" }, { "Mint", "#72db00" },
+    { "Lemon", "#dce95a" }, { "Sand", "#c4915e" }, { "Cocoa", "#6e5143" }, { "Cream", "#f5ebe1" },
+}
+M.DEFAULT_COLOR = "Blue"
+M.COLOR_HEX = {}
+for _, c in ipairs(M.MARKER_COLORS) do M.COLOR_HEX[c[1]] = c[2] end
 
 -- ---------------------------------------------------------------------------
 -- Fase 0-register
@@ -774,13 +785,16 @@ local function classify(cands, markers, trust_tags, beyond, lower)
                 cand.status = "out_of_bounds"
             elseif contains(frames, cand.frame) then
                 cand.status = "already_imported"
+                cand.existing_color = markers[cand.frame].color
             elseif #frames > 0 then
                 cand.status = "tag_elsewhere"
+                cand.existing_color = markers[frames[1]].color
                 local t = {}
                 for i, f in ipairs(frames) do t[i] = num_text(f) end
                 cand.detail = "frame " .. table.concat(t, ", ")
             elseif markers[cand.frame] then
                 cand.status = "occupied"
+                cand.existing_color = markers[cand.frame].color
                 local name = markers[cand.frame].name
                 cand.detail = truthy(name) and ("eksisterende markør «" .. tostring(name) .. "»")
                     or "eksisterende markør"
@@ -1030,13 +1044,16 @@ function M.execute_plan(plan, resolve)
                 return "blocked", M.reason_text("marker_read_failed")
             end
             local frames = plan.trust_tags and index_tags(markers)[M.parse_tag(cand.tag)] or {}
+            local existing = markers[frames[1]] or markers[cand.frame]
+            if contains(frames, cand.frame) then existing = markers[cand.frame] end
+            cand.existing_color = existing and existing.color
             if contains(frames, cand.frame) then return "already_imported", cand.detail end
             if #frames > 0 then return "tag_elsewhere", cand.detail end
-            if markers[cand.frame] then return "occupied", cand.detail end
+            if existing then return "occupied", cand.detail end
 
             table.insert(report.calls, { tp.kind, tp.target_id, cand.frame })
             local ok, result = pcall(function()
-                return (obj:AddMarker(cand.frame, M.MARKER_COLOR, cand.cue.label,
+                return (obj:AddMarker(cand.frame, M.COLOR_HEX[cand.color] and cand.color or M.DEFAULT_COLOR, cand.cue.label,
                     "MarkerPull cue " .. num_text(cand.cue.cue_id), 1, cand.tag))
             end)
             if ok and result == true then return "created", cand.detail end
@@ -1106,7 +1123,7 @@ end
 function M.preview_groups(plan)
     local groups, instance_no = {}, {}
     for _, tp in ipairs(plan.targets) do
-        local g = { rows = {} }
+        local g = { rows = {}, candidates = tp.candidates }
         if tp.kind == "mediapool" then
             g.title = "Media Pool: " .. tp.name
         else
@@ -1134,6 +1151,13 @@ function M.preview_groups(plan)
         groups[#groups + 1] = g
     end
     return groups
+end
+
+-- Fargen som hører til en rad: valgt farge for nye markører, markørens egen farge
+-- for dem som finnes fra før, og nil når det ikke er noen markør å vise.
+function M.shown_color(cand)
+    if cand.status == "pending" or cand.status == "created" then return cand.color end
+    return M.COLOR_HEX[cand.existing_color] and cand.existing_color or nil
 end
 
 -- (tekst, tone) for statuslinjen ved siden av importknappen.
@@ -1207,11 +1231,14 @@ local DIALOG_LOCK_KEY = "MarkerPull.DialogOpen"
 
 M.TONE_HEX = { ok = "#55c79b", muted = "#8b8f99", warn = "#e0a84e", error = "#e8716d", text = "#e4e6eb" }
 
-M.TONE_RGBA = {}
-for tone, hex in pairs(M.TONE_HEX) do
-    M.TONE_RGBA[tone] = { R = tonumber(hex:sub(2, 3), 16) / 255, G = tonumber(hex:sub(4, 5), 16) / 255,
+local function rgba(hex)
+    return { R = tonumber(hex:sub(2, 3), 16) / 255, G = tonumber(hex:sub(4, 5), 16) / 255,
         B = tonumber(hex:sub(6, 7), 16) / 255, A = 1 }
 end
+
+M.TONE_RGBA, M.COLOR_RGBA = {}, {}
+for tone, hex in pairs(M.TONE_HEX) do M.TONE_RGBA[tone] = rgba(hex) end
+for name, hex in pairs(M.COLOR_HEX) do M.COLOR_RGBA[name] = rgba(hex) end
 
 local CSS_WINDOW = "background-color: #16171b; color: #e4e6eb;"
 local CSS_TREE = [[
@@ -1254,6 +1281,26 @@ local function tone_html(text, tone, dot)
     return '<span style="color:' .. M.TONE_HEX[tone] .. '">' .. (dot and "● " or "") .. body .. "</span>"
 end
 
+-- Kolonner i forhåndsvisningen
+local COL_NAME, COL_COLOR, COL_TIME, COL_FRAME, COL_STATUS = 0, 1, 2, 3, 4
+
+local function swatch_css(name, active)
+    return "QPushButton { background-color: " .. M.COLOR_HEX[name] .. "; border: 2px solid "
+        .. (active and "#ffffff" or "#16171b") .. "; border-radius: 5px; padding: 0; min-width: 16px; min-height: 16px; }"
+        .. " QPushButton:hover { border-color: " .. (active and "#ffffff" or "#8b8f99") .. "; }"
+end
+
+-- Knapper for alle markørfargene. ID-en er prefiks + fargenavn.
+local function swatches(ui, prefix, first, last)
+    local out = {}
+    for i = first, last do
+        local name = M.MARKER_COLORS[i][1]
+        out[#out + 1] = ui:Button({ ID = prefix .. name, Text = "", Weight = 0, ToolTip = name,
+            MinimumSize = { 20, 20 }, MaximumSize = { 20, 20 }, StyleSheet = swatch_css(name, false) })
+    end
+    return out
+end
+
 local function build_window(ui, disp)
     local right = { AlignRight = true, AlignVCenter = true }
     local left = { AlignLeft = true, AlignVCenter = true }
@@ -1278,13 +1325,19 @@ local function build_window(ui, disp)
                 ToolTip = "Les tidslinjen på nytt og lag ny forhåndsvisning" }),
         }),
     })
+    local color_buttons = swatches(ui, "All", 1, #M.MARKER_COLORS)
+    table.insert(color_buttons, 1, ui:Label({ ID = "ColorLabel", Text = "Farge på alle", Weight = 1,
+        StyleSheet = CSS_MUTED, Alignment = left }))
+    local color_row = ui:HGroup({ ID = "ColorRow", Weight = 0, Spacing = 4 }, color_buttons)
     local preview = ui:VGroup({ Weight = 62, Spacing = 8 }, {
         ui:HGroup({ Weight = 0 }, {
             ui:Label({ ID = "PreviewHeader", Text = "Forhåndsvisning", Weight = 1, StyleSheet = CSS_HEADING }),
             ui:Label({ ID = "PreviewCount", Text = "", Weight = 0, StyleSheet = CSS_MUTED, Alignment = right }),
         }),
+        color_row,
         ui:Tree({ ID = "PreviewList", Weight = 1, RootIsDecorated = true, UniformRowHeights = true,
-            SortingEnabled = false, StyleSheet = CSS_TREE, MinimumSize = { 420, 160 } }),
+            SortingEnabled = false, StyleSheet = CSS_TREE, MinimumSize = { 420, 160 },
+            Events = { ItemClicked = true } }),
         ui:CheckBox({ ID = "InstancesChk", Weight = 0, Text = "Også klipp som allerede ligger på tidslinjen" }),
         ui:Label({ ID = "InstancesHint", Text = INSTANCES_HINT, Weight = 0, WordWrap = true, StyleSheet = CSS_MUTED }),
     })
@@ -1314,7 +1367,7 @@ local function build_window(ui, disp)
         for i, w in ipairs(widths) do tree.ColumnWidth[i - 1] = w end
     end
     setup_tree(itm.FileList, { "Valgt", "Fil", "Cues" }, { 62, 220, 50 })
-    setup_tree(itm.PreviewList, { "Markør", "Tid", "Frame", "Status" }, { 250, 100, 70, 140 })
+    setup_tree(itm.PreviewList, { "Markør", "Farge", "Tid", "Frame", "Status" }, { 220, 50, 95, 65, 140 })
     return dlg, itm
 end
 
@@ -1328,7 +1381,13 @@ function M.run_ui(resolve, fu, bmd_mod)
     local busy_now, redraw, details_open = false, false, false
     local snap, plan, problem, report_text = nil, nil, nil, ""
     local files, rows, selected = {}, {}, {}
-    local shown = {} -- {key, item, visible} i samme rekkefølge som i forhåndsvisningstreet
+    -- {key, item, visible, id, items, painted, candidates} i samme rekkefølge som i treet
+    local shown = {}
+    local groups_built = 0
+    -- Fargevalg varer så lenge vinduet er åpent: én felles farge og unntak per markør.
+    local common_color, own_colors = M.DEFAULT_COLOR, {}
+    local active_swatch = nil
+    local picker, picker_target, picker_active = nil, nil, nil
 
     local function selected_count()
         local n = 0
@@ -1426,31 +1485,84 @@ function M.run_ui(resolve, fu, bmd_mod)
         itm.PreviewCount.Text = ""
     end
 
-    -- Lag radene for ett mål. Returnerer (overskrift, notatrad | nil).
-    local function build_group(group)
+    -- Lag radene for ett mål. Returnerer (overskrift, notatrad | nil, markørrader).
+    local function build_group(group, id)
         local head = preview_tree:NewItem()
-        local lines = {}
-        if group.note then lines[1] = { group.note, "", "", "", 0, group.tone, group.note } end
-        for _, r in ipairs(group.rows) do
-            lines[#lines + 1] = { r[1], r[2], r[3], "● " .. r[4], 3, r[5], r[6] }
-        end
         local note
-        for i, line in ipairs(lines) do
+        if group.note then
+            note = preview_tree:NewItem()
+            note.Text[COL_NAME] = group.note
+            note.TextColor[COL_NAME] = M.TONE_RGBA[group.tone]
+            note.ToolTip[COL_NAME] = group.note
+            head:AddChild(note)
+        end
+        local items = {}
+        for i, r in ipairs(group.rows) do
             local item = preview_tree:NewItem()
             local text = item.Text
-            for col = 0, 3 do
-                if line[col + 1] ~= "" then text[col] = line[col + 1] end
-            end
-            item.TextColor[line[5]] = M.TONE_RGBA[line[6]]
-            if line[7] ~= "" then item.ToolTip[line[5]] = line[7] end
+            if r[1] ~= "" then text[COL_NAME] = r[1] end
+            text[COL_TIME] = r[2]
+            if r[3] ~= "" then text[COL_FRAME] = r[3] end
+            text[COL_STATUS] = "● " .. r[4]
+            item.TextColor[COL_STATUS] = M.TONE_RGBA[r[5]]
+            if r[6] ~= "" then item.ToolTip[COL_STATUS] = r[6] end
+            item.WhatsThis[0] = id .. ":" .. i -- usynlig; kobler et klikk til riktig markør
             head:AddChild(item)
-            if i == 1 and group.note then note = item end
+            items[i] = item
         end
-        head.Text[0] = group.title
-        head.Text[3] = group.status
-        head.TextColor[3] = M.TONE_RGBA[group.tone]
-        head.ToolTip[0] = group.tooltip
-        return head, note
+        head.Text[COL_NAME] = group.title
+        head.Text[COL_STATUS] = group.status
+        head.TextColor[COL_STATUS] = M.TONE_RGBA[group.tone]
+        head.ToolTip[COL_NAME] = group.tooltip
+        return head, note, items
+    end
+
+    -- Oppdater bare fargerutene som faktisk er endret.
+    local function paint_colors()
+        for _, entry in ipairs(shown) do
+            if entry.visible then
+                for i, cand in ipairs(entry.candidates) do
+                    local look = (M.shown_color(cand) or "") .. (cand.status == "pending" and "+" or "")
+                    if entry.painted[i] ~= look then
+                        local name, item = M.shown_color(cand), entry.items[i]
+                        if name then
+                            item.Text[COL_COLOR] = "■"
+                            item.TextColor[COL_COLOR] = M.COLOR_RGBA[name]
+                            item.ToolTip[COL_COLOR] = name .. (cand.status == "pending" and ". Klikk for å velge farge." or "")
+                        elseif entry.painted[i] then
+                            item.Text[COL_COLOR] = ""
+                            item.ToolTip[COL_COLOR] = ""
+                        end
+                        entry.painted[i] = look
+                    end
+                end
+            end
+        end
+    end
+
+    local function color_key(tp, cand)
+        return tp.kind .. "\31" .. tp.target_id .. "\31" .. cand.tag
+    end
+
+    -- Legg fargevalgene inn i planen, vis dem, og marker fellesfargen hvis alle er like.
+    local function apply_colors(for_plan)
+        local first, mixed = nil, false
+        for _, tp in ipairs(for_plan.targets) do
+            for _, cand in ipairs(tp.candidates) do
+                if cand.status == "pending" then
+                    cand.color = own_colors[color_key(tp, cand)] or common_color
+                    first = first or cand.color
+                    mixed = mixed or cand.color ~= first
+                end
+            end
+        end
+        paint_colors()
+        local active = not mixed and (first or common_color) or nil
+        if active ~= active_swatch then
+            if active_swatch then itm["All" .. active_swatch].StyleSheet = swatch_css(active_swatch, false) end
+            if active then itm["All" .. active].StyleSheet = swatch_css(active, true) end
+            active_swatch = active
+        end
     end
 
     -- Gjenbruk uendrede mål i stedet for full ombygging. Skjulte mål beholdes i treet.
@@ -1471,7 +1583,8 @@ function M.run_ui(resolve, fu, bmd_mod)
                 if e.key == w.key then index = i; break end
             end
             if not index then
-                local head, note = build_group(w.group)
+                groups_built = groups_built + 1
+                local head, note, items = build_group(w.group, groups_built)
                 if position > #shown then
                     preview_tree:AddTopLevelItem(head)
                 elseif not pcall(function() preview_tree:InsertTopLevelItem(position - 1, head) end) then
@@ -1480,12 +1593,14 @@ function M.run_ui(resolve, fu, bmd_mod)
                 head.Expanded = true
                 -- Bare utseende: lar årsaksteksten gå over alle kolonnene.
                 if note then pcall(function() note.FirstColumnSpanned = true end) end
-                table.insert(shown, position, { key = w.key, item = head, visible = true })
+                table.insert(shown, position, { key = w.key, item = head, visible = true,
+                    id = groups_built, items = items, painted = {} })
                 index = position
             elseif not shown[index].visible then
                 shown[index].item.Hidden = false
                 shown[index].visible = true
             end
+            shown[index].candidates = w.group.candidates
             position = index + 1
         end
         return true
@@ -1513,6 +1628,7 @@ function M.run_ui(resolve, fu, bmd_mod)
     local function make_preview()
         local new_plan = M.build_plan(snap, cache, selected, truthy(itm.InstancesChk.Checked))
         render_preview(new_plan)
+        apply_colors(new_plan)
         plan = new_plan
         itm.PreviewCount.Text = M.write_allowed(plan) and (M.pending_count(plan) .. " klare") or ""
         set_status(M.status_summary(plan))
@@ -1622,12 +1738,113 @@ function M.run_ui(resolve, fu, bmd_mod)
             return
         end
         render_preview(current) -- viser utfallet per markør
+        paint_colors()
         local totals = M.report_totals(report)
         local trouble = report.aborted ~= nil or totals.rejected + totals.uncertain + totals.unprocessed > 0
         set_status(report_text:match("^[^\n]*") .. "\nTrykk Oppdater før en ny import.", trouble and "warn" or "ok")
         itm.PreviewCount.Text = totals.created .. " opprettet"
         if trouble then show_details(true) end
     end
+
+    -- ---- farger ----
+
+    -- Gjelder nye markører. Farger på markører som finnes i Resolve endres aldri.
+    local function choose_common_color(name)
+        common_color, own_colors = name, {}
+        if plan then apply_colors(plan) end
+        if not plan or M.pending_count(plan) == 0 then
+            set_status("Fargen gjelder nye markører. Markører som allerede finnes, endres ikke.", "muted")
+            if active_swatch ~= name then
+                if active_swatch then itm["All" .. active_swatch].StyleSheet = swatch_css(active_swatch, false) end
+                itm["All" .. name].StyleSheet = swatch_css(name, true)
+                active_swatch = name
+            end
+        end
+    end
+
+    -- Finn (mål, kandidat) i gjeldende plan. nil når raden ikke er en ny markør.
+    local function pending_candidate(row_id)
+        local id, index = tostring(row_id):match("^(%d+):(%d+)$")
+        if not plan or not id then return nil end
+        for _, entry in ipairs(shown) do
+            if entry.visible and entry.id == tonumber(id) then
+                local cand = entry.candidates[tonumber(index)]
+                if not cand or cand.status ~= "pending" then return nil end
+                for _, tp in ipairs(plan.targets) do
+                    if tp.candidates == entry.candidates then return tp, cand end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function choose_own_color(name)
+        local tp, cand = pending_candidate(picker_target)
+        picker_target = nil
+        if not cand then return end
+        own_colors[color_key(tp, cand)] = name
+        apply_colors(plan)
+    end
+
+    local function close_picker()
+        if picker then pcall(function() picker:Hide() end) end
+    end
+
+    local function build_picker()
+        local n = #M.MARKER_COLORS
+        picker = disp:AddWindow({ ID = "ColorWin", WindowTitle = "Farge", Geometry = { 0, 0, 212, 64 },
+            WindowFlags = { Popup = true, FramelessWindowHint = true },
+            StyleSheet = CSS_WINDOW, Margin = 8 }, {
+            ui:VGroup({ Spacing = 4 }, {
+                ui:HGroup({ Weight = 0, Spacing = 4 }, swatches(ui, "One", 1, n / 2)),
+                ui:HGroup({ Weight = 0, Spacing = 4 }, swatches(ui, "One", n / 2 + 1, n)),
+            }),
+        })
+        for _, c in ipairs(M.MARKER_COLORS) do
+            local pick = busy(function() choose_own_color(c[1]) end)
+            picker.On["One" .. c[1]].Clicked = function(ev)
+                close_picker()
+                pick(ev)
+            end
+        end
+    end
+
+    -- Rett under fargeruten som ble klikket. Uten posisjon brukes vinduets øvre del.
+    local function picker_position(item)
+        local win = dlg.Geometry
+        local x, y = win[1] + win[3] / 2, win[2] + 160
+        pcall(function()
+            local origin, row = preview_tree:MapToGlobal({ 0, 0 }), preview_tree:VisualItemRect(item)
+            local top = origin[2] + 32 + row[2] -- 32: kolonneoverskriften
+            local below = top + row[4]
+            -- Nederst i vinduet åpnes paletten over raden i stedet.
+            if below + 70 > win[2] + win[4] then below = top - 66 end
+            x, y = origin[1] + preview_tree.ColumnWidth[COL_NAME], below
+        end)
+        return { floor(x), floor(y) }
+    end
+
+    local function on_preview_clicked(ev)
+        if busy_now or ev.column ~= COL_COLOR then return end
+        local row_id = ev.item.WhatsThis[0]
+        local _, cand = pending_candidate(row_id)
+        if not cand then return end
+        if not picker then build_picker() end
+        picker_target = row_id
+        if picker_active ~= cand.color then
+            local buttons = picker:GetItems()
+            if picker_active then buttons["One" .. picker_active].StyleSheet = swatch_css(picker_active, false) end
+            buttons["One" .. cand.color].StyleSheet = swatch_css(cand.color, true)
+            picker_active = cand.color
+        end
+        picker:Move(picker_position(ev.item))
+        picker:Show()
+    end
+
+    for _, c in ipairs(M.MARKER_COLORS) do
+        dlg.On["All" .. c[1]].Clicked = busy(function() choose_common_color(c[1]) end)
+    end
+    dlg.On.PreviewList.ItemClicked = on_preview_clicked
 
     dlg.On.MarkerPullWin.Close = function() disp:ExitLoop() end
     dlg.On.RefreshBtn.Clicked = busy(do_refresh)
@@ -1641,6 +1858,7 @@ function M.run_ui(resolve, fu, bmd_mod)
     dlg:RecalcLayout()
     dlg:Show()
     disp:RunLoop()
+    close_picker()
     dlg:Hide()
 end
 
