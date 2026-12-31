@@ -2,6 +2,13 @@
 
 Utility-script for DaVinci Resolve Studio som leser WAV cue points (for eksempel fra Røde Caster Pro) og legger dem inn som markører på Media Pool-klippene i aktiv tidslinje.
 
+## Last ned
+
+- **Lua (anbefalt):** [MarkerPull_Setup_Lua.lua](https://github.com/stephanteig/markerpull/releases/latest/download/MarkerPull_Setup_Lua.lua)
+- **Python:** [MarkerPull_Setup_Python.lua](https://github.com/stephanteig/markerpull/releases/latest/download/MarkerPull_Setup_Python.lua)
+
+Alle utgaver ligger under [Releases](https://github.com/stephanteig/markerpull/releases/latest). Import av markører er foreløpig bare åpen i Resolve Studio 21.2.0.6.
+
 MarkerPull finnes i to versjoner med samme funksjoner og hver sin installer. Lua-versjonen trenger ingen ekstra installasjon og kan i tillegg velge markørfarger. Se [Installasjon](#installasjon).
 
 ## Status for 2.1.1 (Python)
@@ -49,7 +56,7 @@ Velg versjon:
 
 | | Lua | Python |
 |---|---|---|
-| Installer | `MarkerPull_Setup_Lua.lua` | `MarkerPull_Setup_Python.lua` |
+| Installer | [MarkerPull_Setup_Lua.lua](https://github.com/stephanteig/markerpull/releases/latest/download/MarkerPull_Setup_Lua.lua) | [MarkerPull_Setup_Python.lua](https://github.com/stephanteig/markerpull/releases/latest/download/MarkerPull_Setup_Python.lua) |
 | Navn i menyen | MarkerPull Lua | MarkerPull |
 | Krever i tillegg | Ingenting | Python og `wavinfo` 4.x |
 | Markørfarger | Ja | Nei, alltid blå |
