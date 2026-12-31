@@ -47,6 +47,7 @@ dlg.Hide()
 ```
 - Tree-avkrysning: sett `CheckState[0]` til strengene `"Checked"`/`"Unchecked"`. Heltall (`eccd0ba`) virket ikke. `state["selected"]` er fasit, og avkrysningene tegnes på nytt fra den etter `ItemClicked`.
 - Hvert UI-kall går til Resolve-prosessen og kan koste rundt 15 ms per rad. Gjenbruk rader (`render_preview`), hent egenskaper før du skriver, og bruk `AddChildren`.
+- En `Label` med `Weight = 0` måles ikke på nytt når teksten endres, og lengre tekst kuttes. Gi etiketter med skiftende tekst `Weight = 1`.
 - Ren visningslogikk (`preview_groups`, `status_summary`, `environment_badge`) holdes utenfor `run_ui`. Escape prosjekt- og filnavn i `Label` med `_tone_html`.
 - Se vinduet uten prosjekt: `python3 tools/ui_preview.py [klar|blandet|sperret|wavinfo|tom|mange] [--check]`.
 - Alle handlinger går gjennom `busy()`: sperre mot reentrans, knapper deaktivert, frigjøring i `finally`. Import tar preview ut av tilstanden før bruk. Forhåndsvisning er automatisk; import er alltid et eget klikk, og låses til Oppdater eller endret utvalg.

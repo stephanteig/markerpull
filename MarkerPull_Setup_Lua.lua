@@ -1,5 +1,5 @@
 -- MarkerPull_Setup_Lua.lua  (generert av scripts/build_setup.py; ikke rediger manuelt)
--- Selvstendig installer for MarkerPull 3.1.0, Lua-versjonen
+-- Selvstendig installer for MarkerPull 3.1.1, Lua-versjonen
 --
 -- BRUK:
 --   1. Åpne DaVinci Resolve og gå til Fusion-siden
@@ -21,13 +21,14 @@ M.OTHER_SCRIPT_NAME = "MarkerPull.py"
 M.OTHER_VARIANT = "Python"
 M.OTHER_MENU_NAME = "MarkerPull"
 M.RUNTIME_TEXT = "Lua-versjonen trenger verken Python eller wavinfo."
-M.VERSION = "3.1.0"
-M.PAYLOAD_HASH = "0de94f713cd01644"
+M.VERSION = "3.1.1"
+M.PAYLOAD_HASH = "5b3af5a86296818e"
 M.BACKUP_DIR_NAME = "MarkerPull Backups"
 M.KNOWN_HASHES = {
-    ["0de94f713cd01644"] = "denne versjonen (3.1.0)",
+    ["0de94f713cd01644"] = "MarkerPull b798fbf (2026-12-31, kildefil)",
     ["1b55229838670295"] = "MarkerPull b798fbf (2026-12-31, kildefil CRLF)",
     ["52df5c9c42727227"] = "MarkerPull f3d1df6 (2026-12-30, kildefil)",
+    ["5b3af5a86296818e"] = "denne versjonen (3.1.1)",
     ["5bba76b260321e85"] = "MarkerPull f3d1df6 (2026-12-30, kildefil CRLF)",
 }
 
@@ -48,7 +49,7 @@ local floor, fmt = math.floor, string.format
 
 local M = {}
 
-M.VERSION = "3.1.0"
+M.VERSION = "3.1.1"
 M.TAG_PREFIX = "markerpull/1"
 
 -- Resolves egne markørfarger, i samme rekkefølge som i Resolves markørdialog.
@@ -1342,13 +1343,13 @@ local function build_window(ui, disp)
         ui:Label({ ID = "TitleLabel", Text = "MarkerPull", Weight = 0,
             StyleSheet = "color: #ffffff; font-size: 24px; font-weight: 600;" }),
         ui:Label({ ID = "ContextLabel", Text = "", Weight = 1, StyleSheet = CSS_MUTED, Alignment = left }),
-        ui:Label({ ID = "EnvLabel", Text = "", Weight = 0, Alignment = right }),
+        ui:Label({ ID = "EnvLabel", Text = "", Weight = 1, Alignment = right }),
         ui:Button({ ID = "DetailsBtn", Text = "Detaljer", Weight = 0, StyleSheet = CSS_BUTTON }),
     })
     local files = ui:VGroup({ Weight = 38, Spacing = 8 }, {
         ui:HGroup({ Weight = 0 }, {
             ui:Label({ ID = "FilesHeader", Text = "WAV-filer", Weight = 1, StyleSheet = CSS_HEADING }),
-            ui:Label({ ID = "FilesCount", Text = "", Weight = 0, StyleSheet = CSS_MUTED, Alignment = right }),
+            ui:Label({ ID = "FilesCount", Text = "", Weight = 1, StyleSheet = CSS_MUTED, Alignment = right }),
         }),
         ui:Tree({ ID = "FileList", Weight = 1, RootIsDecorated = false, UniformRowHeights = true,
             SortingEnabled = false, StyleSheet = CSS_TREE, MinimumSize = { 280, 160 },
@@ -1366,7 +1367,7 @@ local function build_window(ui, disp)
     local preview = ui:VGroup({ Weight = 62, Spacing = 8 }, {
         ui:HGroup({ Weight = 0 }, {
             ui:Label({ ID = "PreviewHeader", Text = "Forhåndsvisning", Weight = 1, StyleSheet = CSS_HEADING }),
-            ui:Label({ ID = "PreviewCount", Text = "", Weight = 0, StyleSheet = CSS_MUTED, Alignment = right }),
+            ui:Label({ ID = "PreviewCount", Text = "", Weight = 1, StyleSheet = CSS_MUTED, Alignment = right }),
         }),
         color_row,
         ui:Tree({ ID = "PreviewList", Weight = 1, RootIsDecorated = true, UniformRowHeights = true,

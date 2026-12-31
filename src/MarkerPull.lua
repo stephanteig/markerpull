@@ -14,7 +14,7 @@ local floor, fmt = math.floor, string.format
 
 local M = {}
 
-M.VERSION = "3.1.0"
+M.VERSION = "3.1.1"
 M.TAG_PREFIX = "markerpull/1"
 
 -- Resolves egne markørfarger, i samme rekkefølge som i Resolves markørdialog.
@@ -1308,13 +1308,13 @@ local function build_window(ui, disp)
         ui:Label({ ID = "TitleLabel", Text = "MarkerPull", Weight = 0,
             StyleSheet = "color: #ffffff; font-size: 24px; font-weight: 600;" }),
         ui:Label({ ID = "ContextLabel", Text = "", Weight = 1, StyleSheet = CSS_MUTED, Alignment = left }),
-        ui:Label({ ID = "EnvLabel", Text = "", Weight = 0, Alignment = right }),
+        ui:Label({ ID = "EnvLabel", Text = "", Weight = 1, Alignment = right }),
         ui:Button({ ID = "DetailsBtn", Text = "Detaljer", Weight = 0, StyleSheet = CSS_BUTTON }),
     })
     local files = ui:VGroup({ Weight = 38, Spacing = 8 }, {
         ui:HGroup({ Weight = 0 }, {
             ui:Label({ ID = "FilesHeader", Text = "WAV-filer", Weight = 1, StyleSheet = CSS_HEADING }),
-            ui:Label({ ID = "FilesCount", Text = "", Weight = 0, StyleSheet = CSS_MUTED, Alignment = right }),
+            ui:Label({ ID = "FilesCount", Text = "", Weight = 1, StyleSheet = CSS_MUTED, Alignment = right }),
         }),
         ui:Tree({ ID = "FileList", Weight = 1, RootIsDecorated = false, UniformRowHeights = true,
             SortingEnabled = false, StyleSheet = CSS_TREE, MinimumSize = { 280, 160 },
@@ -1332,7 +1332,7 @@ local function build_window(ui, disp)
     local preview = ui:VGroup({ Weight = 62, Spacing = 8 }, {
         ui:HGroup({ Weight = 0 }, {
             ui:Label({ ID = "PreviewHeader", Text = "Forhåndsvisning", Weight = 1, StyleSheet = CSS_HEADING }),
-            ui:Label({ ID = "PreviewCount", Text = "", Weight = 0, StyleSheet = CSS_MUTED, Alignment = right }),
+            ui:Label({ ID = "PreviewCount", Text = "", Weight = 1, StyleSheet = CSS_MUTED, Alignment = right }),
         }),
         color_row,
         ui:Tree({ ID = "PreviewList", Weight = 1, RootIsDecorated = true, UniformRowHeights = true,

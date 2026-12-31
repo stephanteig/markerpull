@@ -16,23 +16,23 @@ Alle utgaver ligger under [Releases](https://github.com/stephanteig/markerpull/r
 
 MarkerPull finnes i to versjoner med samme funksjoner og hver sin installer. Lua-versjonen trenger ingen ekstra installasjon og kan i tillegg velge markørfarger. Se [Installasjon](#installasjon).
 
-## Status for 2.1.1 (Python)
+## Status for 2.1.2 (Python)
 
 Denne versjonen har en ny, testet kjerne med skrivefri forhåndsvisning, eksplisitt filvalg, bevaring av eksisterende markører og trygg installer. **Skriving er åpen for Resolve Studio 21.2.0.6 og sperret for versjoner der markørplasseringen ikke er målt** (se [Fase 0](#fase-0-måling-før-skriving-åpnes)). For umålte versjoner viser MarkerPull forhåndsvisning med beregnede frames merket «hypotese», men knappen Importer forblir deaktivert.
 
-2.1.0 har nytt vindu. Lesing, beregning og skriving av markører er uendret fra 2.0.0. 2.1.1 retter at trimmede tidslinjeklipp ble blokkert når Resolve rundet kildeframen ned.
+2.1.0 har nytt vindu. Lesing, beregning og skriving av markører er uendret fra 2.0.0. 2.1.1 retter at trimmede tidslinjeklipp ble blokkert når Resolve rundet kildeframen ned. 2.1.2 retter at tellere og statusmerket kunne bli kuttet når teksten ble lengre.
 
 | Område | Status |
 |---|---|
 | WAV-lesing, FPS-regning, plan, preflight, skriveutfall | Enhetstester og mock av Resolve-API bestått lokalt |
 | Nytt vindu (2.1.0) | Testet mot mock av UIManager og kjørt i Resolves UIManager med oppdiktede data. Import fra det installerte vinduet i Resolve 21.2.0.6 er bekreftet manuelt av bruker 30. desember 2026 |
-| Installere (én per versjon) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper, også hele dialogen i Resolves UIManager. Ikke dratt inn i Fusion-konsollen for hånd ennå |
+| Installere (én per versjon) | Kjørt i Resolves LuaJIT (`fuscript`) mot disponible tempmapper, også hele dialogen i Resolves UIManager. Installasjon, oppgradering og avinstallasjon er i tillegg kjørt fra skript mot den ekte Utility-mappen 31. desember 2026 (3.1.0 og 2.1.1). Ikke dratt inn i Fusion-konsollen for hånd ennå |
 | Markørplassering i Resolve | Målt for 21.2.0.6, se [fase 0-rapporten](docs/fase0-21.2.0.6.md) |
 | Hvilken Python Utility-menyen bruker | Bekreftet på utviklingsmaskinen: python.org Python 3.13.14 med wavinfo 4.0.0 |
 
-## Lua-versjonen (3.1.0, under utprøving)
+## Lua-versjonen (3.1.1, under utprøving)
 
-`src/MarkerPull.lua` er hele MarkerPull skrevet i Lua: samme vindu, regler og markørtagger, men uten Python og wavinfo. Markører importert med Python-versjonen gjenkjennes, fordi kilde-ID-en er den samme.
+`src/MarkerPull.lua` er hele MarkerPull skrevet i Lua: samme vindu, regler og markørtagger, men uten Python og wavinfo. Markører importert med Python-versjonen gjenkjennes, fordi kilde-ID-en er den samme. 3.1.1 har samme visningsrettelse som Python 2.1.2.
 
 | Område | Status |
 |---|---|

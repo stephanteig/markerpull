@@ -3,6 +3,10 @@
  "payloads": {
   "lua": [
    {
+    "hash": "0de94f713cd01644",
+    "label": "MarkerPull b798fbf (2026-12-31, kildefil)"
+   },
+   {
     "hash": "1b55229838670295",
     "label": "MarkerPull b798fbf (2026-12-31, kildefil CRLF)"
    },
@@ -16,6 +20,10 @@
    }
   ],
   "python": [
+   {
+    "hash": "608da2746b29e0c2",
+    "label": "MarkerPull 370cf9c (2026-12-30, kildefil)"
+   },
    {
     "hash": "3126adcb566e1d49",
     "label": "MarkerPull 370cf9c (2026-12-30, installer)"

@@ -768,5 +768,18 @@ end
         self.assertEqual(got, expected)
 
 
+class LabelWidthTests(unittest.TestCase):
+    """Resolve måler ikke en Label med Weight 0 på nytt når teksten endres, så lengre tekst kuttes."""
+
+    def test_labels_with_changing_text_are_not_fixed_width(self):
+        for name, pattern in (("MarkerPull.lua", r'ID = "%s", Text = "", Weight = (\d+)'),
+                              ("MarkerPull.py", r'"ID": "%s", "Text": "", "Weight": (\d+)')):
+            with open(os.path.join(REPO, "src", name), encoding="utf-8") as f:
+                source = f.read()
+            for label in ("ContextLabel", "EnvLabel", "FilesCount", "PreviewCount"):
+                with self.subTest(file=name, label=label):
+                    self.assertEqual(re.findall(pattern % label, source), ["1"])
+
+
 if __name__ == "__main__":
     unittest.main()

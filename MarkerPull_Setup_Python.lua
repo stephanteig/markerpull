@@ -1,5 +1,5 @@
 -- MarkerPull_Setup_Python.lua  (generert av scripts/build_setup.py; ikke rediger manuelt)
--- Selvstendig installer for MarkerPull 2.1.1, Python-versjonen
+-- Selvstendig installer for MarkerPull 2.1.2, Python-versjonen
 --
 -- BRUK:
 --   1. Åpne DaVinci Resolve og gå til Fusion-siden
@@ -21,8 +21,8 @@ M.OTHER_SCRIPT_NAME = "MarkerPull Lua.lua"
 M.OTHER_VARIANT = "Lua"
 M.OTHER_MENU_NAME = "MarkerPull Lua"
 M.RUNTIME_TEXT = "Python-versjonen trenger Python og wavinfo, som ikke installeres her. Detaljer i MarkerPull-vinduet viser om de er på plass."
-M.VERSION = "2.1.1"
-M.PAYLOAD_HASH = "608da2746b29e0c2"
+M.VERSION = "2.1.2"
+M.PAYLOAD_HASH = "769a6b40778f1870"
 M.BACKUP_DIR_NAME = "MarkerPull Backups"
 M.KNOWN_HASHES = {
     ["017a9022554121ba"] = "MarkerPull fd13ed7 (2026-05-06, installer)",
@@ -83,7 +83,7 @@ M.KNOWN_HASHES = {
     ["57188d3a1a491eaa"] = "MarkerPull 62ce314 (2026-05-06, kildefil CRLF)",
     ["5a4834a90a0c97dd"] = "MarkerPull 221f3c9 (2026-05-06, installer CRLF)",
     ["5ce82f3c53a81c94"] = "MarkerPull 44c0cdc (2026-05-06, installer)",
-    ["608da2746b29e0c2"] = "denne versjonen (2.1.1)",
+    ["608da2746b29e0c2"] = "MarkerPull 370cf9c (2026-12-30, kildefil)",
     ["60a7b70d0d94266c"] = "MarkerPull 7f7362b (2026-05-06, installer CRLF)",
     ["61d811a01688ea90"] = "MarkerPull fd13ed7 (2026-05-06, kildefil CRLF)",
     ["66d9aba168c65e42"] = "MarkerPull 7fbf332 (2026-12-09, installer CRLF)",
@@ -95,6 +95,7 @@ M.KNOWN_HASHES = {
     ["7179c9700b80d839"] = "MarkerPull bbc3e74 (2026-12-30, installer)",
     ["71da8eb94427024e"] = "MarkerPull 1c85e87 (2026-05-06, installer CRLF)",
     ["732a58ce0f9be05f"] = "MarkerPull 62ce314 (2026-05-06, installer CRLF)",
+    ["769a6b40778f1870"] = "denne versjonen (2.1.2)",
     ["783df9fe1ca0a7cd"] = "MarkerPull 7f7362b (2026-05-06, kildefil CRLF)",
     ["7841539f39a4b284"] = "MarkerPull 1c85e87 (2026-05-06, kildefil)",
     ["786c7c0d2f50d651"] = "MarkerPull cfa3814 (2026-12-30, installer CRLF)",
@@ -126,7 +127,7 @@ import sys
 import time
 from fractions import Fraction
 
-MARKERPULL_VERSION = "2.1.1"
+MARKERPULL_VERSION = "2.1.2"
 MARKER_COLOR = "Blue"
 TAG_PREFIX = "markerpull/1"
 WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
@@ -1460,13 +1461,13 @@ def _build_window(ui, disp):
                   "StyleSheet": "color: #ffffff; font-size: 24px; font-weight: 600;"}),
         ui.Label({"ID": "ContextLabel", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
                   "Alignment": {"AlignLeft": True, "AlignVCenter": True}}),
-        ui.Label({"ID": "EnvLabel", "Text": "", "Weight": 0, "Alignment": right}),
+        ui.Label({"ID": "EnvLabel", "Text": "", "Weight": 1, "Alignment": right}),
         ui.Button({"ID": "DetailsBtn", "Text": "Detaljer", "Weight": 0, "StyleSheet": CSS_BUTTON}),
     ])
     files = ui.VGroup({"Weight": 38, "Spacing": 8}, [
         ui.HGroup({"Weight": 0}, [
             ui.Label({"ID": "FilesHeader", "Text": "WAV-filer", "Weight": 1, "StyleSheet": CSS_HEADING}),
-            ui.Label({"ID": "FilesCount", "Text": "", "Weight": 0, "StyleSheet": CSS_MUTED,
+            ui.Label({"ID": "FilesCount", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
                       "Alignment": right}),
         ]),
         ui.Tree({"ID": "FileList", "Weight": 1, "RootIsDecorated": False, "UniformRowHeights": True,
@@ -1482,7 +1483,7 @@ def _build_window(ui, disp):
         ui.HGroup({"Weight": 0}, [
             ui.Label({"ID": "PreviewHeader", "Text": "Forhåndsvisning", "Weight": 1,
                       "StyleSheet": CSS_HEADING}),
-            ui.Label({"ID": "PreviewCount", "Text": "", "Weight": 0, "StyleSheet": CSS_MUTED,
+            ui.Label({"ID": "PreviewCount", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
                       "Alignment": right}),
         ]),
         ui.Tree({"ID": "PreviewList", "Weight": 1, "RootIsDecorated": True, "UniformRowHeights": True,

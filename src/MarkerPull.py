@@ -20,7 +20,7 @@ import sys
 import time
 from fractions import Fraction
 
-MARKERPULL_VERSION = "2.1.1"
+MARKERPULL_VERSION = "2.1.2"
 MARKER_COLOR = "Blue"
 TAG_PREFIX = "markerpull/1"
 WAVINFO_REQUIREMENT = "wavinfo>=4,<5"
@@ -1354,13 +1354,13 @@ def _build_window(ui, disp):
                   "StyleSheet": "color: #ffffff; font-size: 24px; font-weight: 600;"}),
         ui.Label({"ID": "ContextLabel", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
                   "Alignment": {"AlignLeft": True, "AlignVCenter": True}}),
-        ui.Label({"ID": "EnvLabel", "Text": "", "Weight": 0, "Alignment": right}),
+        ui.Label({"ID": "EnvLabel", "Text": "", "Weight": 1, "Alignment": right}),
         ui.Button({"ID": "DetailsBtn", "Text": "Detaljer", "Weight": 0, "StyleSheet": CSS_BUTTON}),
     ])
     files = ui.VGroup({"Weight": 38, "Spacing": 8}, [
         ui.HGroup({"Weight": 0}, [
             ui.Label({"ID": "FilesHeader", "Text": "WAV-filer", "Weight": 1, "StyleSheet": CSS_HEADING}),
-            ui.Label({"ID": "FilesCount", "Text": "", "Weight": 0, "StyleSheet": CSS_MUTED,
+            ui.Label({"ID": "FilesCount", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
                       "Alignment": right}),
         ]),
         ui.Tree({"ID": "FileList", "Weight": 1, "RootIsDecorated": False, "UniformRowHeights": True,
@@ -1376,7 +1376,7 @@ def _build_window(ui, disp):
         ui.HGroup({"Weight": 0}, [
             ui.Label({"ID": "PreviewHeader", "Text": "Forhåndsvisning", "Weight": 1,
                       "StyleSheet": CSS_HEADING}),
-            ui.Label({"ID": "PreviewCount", "Text": "", "Weight": 0, "StyleSheet": CSS_MUTED,
+            ui.Label({"ID": "PreviewCount", "Text": "", "Weight": 1, "StyleSheet": CSS_MUTED,
                       "Alignment": right}),
         ]),
         ui.Tree({"ID": "PreviewList", "Weight": 1, "RootIsDecorated": True, "UniformRowHeights": True,
