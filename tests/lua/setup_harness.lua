@@ -1,6 +1,7 @@
--- Testharness for MarkerPull_Setup.lua. Kjøres med Resolves fuscript (LuaJIT) eller luajit.
+-- Testharness for installerne (MarkerPull_Setup_Lua.lua og MarkerPull_Setup_Python.lua). Kjøres med Resolves fuscript (LuaJIT) eller luajit.
 -- Miljø: MP_SETUP (installer), MP_ROOT (disponibel testrot), MP_OUT (utdatamappe),
---        MP_OLD (fil med kjent eldre payload), MP_HOME (falsk hjemmemappe).
+--        MP_OLD (fil med kjent eldre payload), MP_HOME (falsk hjemmemappe),
+--        MP_NAME (filnavnet installereren skal bruke).
 MARKERPULL_SETUP_TEST = true
 local M = dofile(os.getenv("MP_SETUP"))
 local OUT = os.getenv("MP_OUT")
@@ -22,7 +23,7 @@ for k, v in pairs(M.fs) do real[k] = v end
 local function restore_fs() for k, v in pairs(real) do M.fs[k] = v end end
 
 -- 1. Payload og hash
-local f = io.open(OUT .. "/payload.py", "wb"); f:write(M.PAYLOAD); f:close()
+local f = io.open(OUT .. "/payload", "wb"); f:write(M.PAYLOAD); f:close()
 check("hash_matches", M.hash(M.PAYLOAD) == M.PAYLOAD_HASH, M.hash(M.PAYLOAD))
 print("LUAHASH " .. M.PAYLOAD_HASH)
 
@@ -42,7 +43,9 @@ check("map_trailing_slash_ok", d == expected, e)
 check("backup_dir", M.backup_dir_for(expected) == HOME .. "/Library/Application Support/Blackmagic Design/DaVinci Resolve/MarkerPull Backups", M.backup_dir_for(expected))
 check("backup_dir_invalid", M.backup_dir_for("/a/b/c/Utility") == nil)
 
-local dest = expected .. "/MarkerPull.py"
+check("script_name", M.SCRIPT_NAME == os.getenv("MP_NAME"), M.SCRIPT_NAME)
+local dest = expected .. "/" .. os.getenv("MP_NAME")
+local other = expected .. "/" .. M.OTHER_SCRIPT_NAME
 local bdir = M.backup_dir_for(expected)
 
 -- 3. Fersk installasjon (mappe opprettes)
@@ -134,5 +137,68 @@ if linkdir and linkdir ~= "" then
     r = M.install(linkdir)
     check("symlink_upgrade", r.status == "upgraded", r.message)
 end
+
+-- 13. Den andre versjonen ligger der fra før: den nevnes, men røres aldri
+local function has(text, part) return text:find(part, 1, true) ~= nil end
+r = M.install(expected)
+check("text_alone", not has(M.describe(r, expected), M.OTHER_VARIANT .. "-versjonen er også"), M.describe(r, expected))
+M.fs.write(other, "den andre versjonen")
+M.fs.write(dest, old)
+r = M.install(expected)
+local text = M.describe(r, expected)
+check("other_kept_on_upgrade", r.status == "upgraded" and M.fs.read(other) == "den andre versjonen", r.status)
+check("text_upgrade", has(text, M.VARIANT .. ") er oppgradert til " .. M.VERSION) and has(text, r.backup)
+    and has(text, "Utility > " .. M.MENU_NAME .. " (") and has(text, M.OTHER_VARIANT .. "-versjonen er også"), text)
+check("backup_name", has(r.backup, "/" .. M.SCRIPT_NAME .. "."), r.backup)
+M.fs.write(dest, foreign)
+text = M.describe(M.install(expected), expected)
+check("text_refused", has(text, "Ingenting er endret") and has(text, dest) and not has(text, "Åpne:"), text)
+M.fs.write(dest, M.PAYLOAD)
+ok, msg = M.uninstall(expected)
+check("other_kept_on_uninstall", ok and M.fs.read(other) == "den andre versjonen", msg)
+
+-- 14. Hele installereren slik Fusion-konsollen kjører den, med falskt vindu og falsk hjemmemappe
+local function run_dialog(mapped, clicks)
+    local real_getenv, real_bmd = os.getenv, bmd
+    local seen = { exits = 0 }
+    os.getenv = env
+    local global_bmd = _G.bmd
+    _G.MARKERPULL_SETUP_TEST = nil
+    local widgets, on = {}, setmetatable({}, { __index = function(t, k) t[k] = {}; return t[k] end })
+    local ui = {}
+    for _, kind in ipairs({ "Button", "Label", "VGroup", "HGroup" }) do
+        ui[kind] = function(_, props) if props.ID then widgets[props.ID] = props end; return props end
+    end
+    local disp = {}
+    function disp.AddWindow(_, props)
+        seen.title = props.WindowTitle
+        return { On = on, GetItems = function() return widgets end, Show = function() end, Hide = function() end }
+    end
+    function disp.ExitLoop() seen.exits = seen.exits + 1 end
+    function disp.RunLoop()
+        seen.first = widgets.Msg.Text
+        for _, id in ipairs(clicks) do on[id].Clicked({}) end
+        seen.last = widgets.Msg.Text
+        seen.uninstall = widgets.UninstallBtn ~= nil
+    end
+    -- dofile kjører i _G, mens fuscript gir denne filen et eget miljø
+    _G.fu = { UIManager = ui, MapPath = function(_, p) assert(p == "Scripts:Utility"); return mapped end }
+    _G.bmd = { UIDispatcher = function() return disp end, direxists = real_bmd and real_bmd.direxists,
+        createdir = real_bmd and real_bmd.createdir }
+    local okr, err = pcall(dofile, real_getenv("MP_SETUP"))
+    os.getenv, _G.bmd, _G.fu = real_getenv, global_bmd, nil
+    check("dialog_runs", okr, err)
+    return seen
+end
+local seen = run_dialog(expected .. "/", { "OkBtn" })
+check("dialog_install", M.fs.read(dest) == M.PAYLOAD and has(seen.first or "", "(" .. M.VARIANT .. ") er kopiert")
+    and has(seen.title or "", M.VARIANT) and seen.exits == 1, seen.first)
+seen = run_dialog(expected, { "UninstallBtn" })
+check("dialog_uninstall_asks_first", M.fs.exists(dest) and has(seen.last or "", "Fjerne " .. M.SCRIPT_NAME), seen.last)
+seen = run_dialog(expected, { "UninstallBtn", "UninstallBtn" })
+check("dialog_uninstall", not M.fs.exists(dest) and M.fs.exists(other), seen.last)
+seen = run_dialog("/et/annet/sted", {})
+check("dialog_wrong_dir", not M.fs.exists(dest) and not seen.uninstall and has(seen.first or "", "Ingenting er endret"), seen.first)
+M.fs.remove(other)
 
 print("FAILURES " .. failures)

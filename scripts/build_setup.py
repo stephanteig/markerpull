@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Generer MarkerPull_Setup.lua ved å bygge inn src/MarkerPull.py som Lua long string.
+"""Generer én installer per versjon ved å bygge inn kildefilen som Lua long string:
+
+    src/MarkerPull.lua -> MarkerPull_Setup_Lua.lua
+    src/MarkerPull.py  -> MarkerPull_Setup_Python.lua
 
 Kjør fra hvor som helst:
-    python3 scripts/build_setup.py              # bygg installer
+    python3 scripts/build_setup.py              # bygg begge installerne
     python3 scripts/build_setup.py --refresh-known
         # oppdater scripts/known_payloads.json fra git-historikken (krever git)
 
-Generatoren er kilden. MarkerPull_Setup.lua skal aldri redigeres manuelt.
+Generatoren er kilden. De genererte installerne skal aldri redigeres manuelt.
 Utdata er deterministisk: samme kilde gir byte-identisk Lua.
 """
 
@@ -17,10 +20,33 @@ import subprocess
 import sys
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC_PATH = os.path.join(REPO_DIR, "src", "MarkerPull.py")
-OUT_PATH = os.path.join(REPO_DIR, "MarkerPull_Setup.lua")
 KNOWN_PATH = os.path.join(REPO_DIR, "scripts", "known_payloads.json")
 TEMPLATE_PATH = os.path.join(REPO_DIR, "scripts", "setup_template.lua")
+
+VARIANTS = {
+    "lua": {
+        "label": "Lua",
+        "source": "src/MarkerPull.lua",
+        "setup": "MarkerPull_Setup_Lua.lua",
+        # Eget filnavn: to filer som begge het MarkerPull ville sett like ut i menyen.
+        "script": "MarkerPull Lua.lua",
+        "menu": "MarkerPull Lua",
+        "version": rb'^M\.VERSION = "([^"]+)"',
+        "other": "python",
+        "runtime": "Lua-versjonen trenger verken Python eller wavinfo.",
+    },
+    "python": {
+        "label": "Python",
+        "source": "src/MarkerPull.py",
+        "setup": "MarkerPull_Setup_Python.lua",
+        "script": "MarkerPull.py",
+        "menu": "MarkerPull",
+        "version": rb'^MARKERPULL_VERSION = "([^"]+)"',
+        "other": "lua",
+        "runtime": "Python-versjonen trenger Python og wavinfo, som ikke installeres her. "
+                   "Detaljer i MarkerPull-vinduet viser om de er på plass.",
+    },
+}
 
 # Må være identisk med M.hash i setup_template.lua.
 _P1, _M1 = 31, 2147483629
@@ -44,34 +70,35 @@ def long_string_level(content):
     return level
 
 
-def read_source():
-    with open(SRC_PATH, "rb") as f:
+def read_source(variant):
+    source = VARIANTS[variant]["source"]
+    with open(os.path.join(REPO_DIR, source), "rb") as f:
         data = f.read()
     if b"\r" in data:
-        raise SystemExit("src/MarkerPull.py inneholder CR; Lua long strings normaliserer linjeslutt.")
+        raise SystemExit(f"{source} inneholder CR; Lua long strings normaliserer linjeslutt.")
     data.decode("utf-8")  # må være gyldig UTF-8
     return data
 
 
-def source_version(data):
-    m = re.search(rb'^MARKERPULL_VERSION = "([^"]+)"', data, re.M)
+def source_version(variant, data):
+    m = re.search(VARIANTS[variant]["version"], data, re.M)
     if not m:
-        raise SystemExit("Fant ikke MARKERPULL_VERSION i kilden.")
+        raise SystemExit(f"Fant ikke versjonsnummeret i {VARIANTS[variant]['source']}.")
     return m.group(1).decode("ascii")
 
 
-def load_known():
+def load_known(variant):
     if not os.path.exists(KNOWN_PATH):
         return []
     with open(KNOWN_PATH, encoding="utf-8") as f:
-        return json.load(f)["payloads"]
+        return json.load(f)["payloads"][variant]
 
 
 def lua_quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
-def build_lua(src_bytes, known):
+def build_lua(variant, src_bytes, known):
     content = src_bytes.decode("utf-8")
     level = long_string_level(content)
     open_s, close_s = "[" + "=" * level + "[", "]" + "=" * level + "]"
@@ -79,7 +106,8 @@ def build_lua(src_bytes, known):
     entries = {}
     for k in known:
         entries.setdefault(k["hash"], k["label"])
-    entries[current_hash] = f"denne versjonen ({source_version(src_bytes)})"
+    version = source_version(variant, src_bytes)
+    entries[current_hash] = f"denne versjonen ({version})"
     known_lua = "\n".join(
         f"    [{lua_quote(h)}] = {lua_quote(label)}," for h, label in sorted(entries.items()))
     with open(TEMPLATE_PATH, encoding="utf-8") as f:
@@ -87,60 +115,75 @@ def build_lua(src_bytes, known):
     # Den første linjeskiftet etter åpningsklammen hoppes over av Lua, slik at
     # payload blir nøyaktig lik kildefilen.
     payload_lua = open_s + "\n" + content + close_s
-    out = (template
-           .replace("%%VERSION%%", source_version(src_bytes))
-           .replace("%%PAYLOAD_HASH%%", current_hash)
-           .replace("%%KNOWN_HASHES%%", known_lua)
-           .replace("%%PAYLOAD%%", payload_lua))
+    v = VARIANTS[variant]
+    other = VARIANTS[v["other"]]
+    values = {
+        "SETUP_NAME": v["setup"], "SCRIPT_NAME": v["script"], "VARIANT": v["label"],
+        "MENU_NAME": v["menu"], "RUNTIME_TEXT": v["runtime"],
+        "OTHER_SCRIPT_NAME": other["script"], "OTHER_VARIANT": other["label"],
+        "OTHER_MENU_NAME": other["menu"],
+        "VERSION": version, "PAYLOAD_HASH": current_hash, "KNOWN_HASHES": known_lua,
+    }
+    out = template
+    for key, value in values.items():
+        out = out.replace(f"%%{key}%%", value)
+    out = out.replace("%%PAYLOAD%%", payload_lua)  # sist, så kildekoden aldri tolkes som mal
     return out.encode("utf-8"), level, current_hash
 
 
-def refresh_known():
-    """Hashes for alle historiske varianter av MarkerPull.py som kan være installert."""
+def historic_payloads(variant):
+    """Hashes for alle historiske varianter av kildefilen som kan være installert."""
+    source = VARIANTS[variant]["source"]
     log = subprocess.run(["git", "-C", REPO_DIR, "log", "--format=%H %h %ad", "--date=short",
-                          "--", "src/MarkerPull.py"], check=True, capture_output=True, text=True)
-    current = payload_hash(read_source())
+                          "--", source], check=True, capture_output=True, text=True)
+    current = payload_hash(read_source(variant))
     payloads = []
     seen = set()
     for line in log.stdout.splitlines():
         full, short, date = line.split()
-        blob = subprocess.run(["git", "-C", REPO_DIR, "show", f"{full}:src/MarkerPull.py"],
+        blob = subprocess.run(["git", "-C", REPO_DIR, "show", f"{full}:{source}"],
                               capture_output=True)
         if blob.returncode != 0:
             continue
         data = blob.stdout
-        variants = [
-            ("kildefil", data),
+        copies = [("kildefil", data)]
+        if variant == "python":
             # Tidligere generator la til en ekstra linjeskift før lukkeklammen.
-            ("installer", data + b"\n"),
-        ]
-        for name, v in list(variants):
-            variants.append((name + " CRLF", v.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")))
-        for name, v in variants:
+            copies.append(("installer", data + b"\n"))
+        for name, v in list(copies):
+            copies.append((name + " CRLF", v.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")))
+        for name, v in copies:
             h = payload_hash(v)
             if h in seen or h == current:
                 continue
             seen.add(h)
             payloads.append({"hash": h, "label": f"MarkerPull {short} ({date}, {name})"})
+    return payloads
+
+
+def refresh_known():
+    known = {variant: historic_payloads(variant) for variant in VARIANTS}
     with open(KNOWN_PATH, "w", encoding="utf-8", newline="\n") as f:
         json.dump({"note": "Generert av build_setup.py --refresh-known. Kjente, uendrede "
-                           "MarkerPull-payloads som installereren kan oppgradere trygt.",
-                   "payloads": payloads}, f, ensure_ascii=False, indent=1)
+                           "MarkerPull-payloads som installererne kan oppgradere trygt.",
+                   "payloads": known}, f, ensure_ascii=False, indent=1)
         f.write("\n")
-    print(f"Skrev {len(payloads)} kjente payloads til {KNOWN_PATH}")
+    for variant, payloads in known.items():
+        print(f"{variant}: skrev {len(payloads)} kjente payloads til {KNOWN_PATH}")
 
 
 def main(argv):
     if argv[:1] == ["--refresh-known"]:
         refresh_known()
         return 0
-    src = read_source()
-    lua, level, h = build_lua(src, load_known())
-    with open(OUT_PATH, "wb") as f:
-        f.write(lua)
-    print(f"Generated: {OUT_PATH}")
-    print(f"  {len(src):,} bytes of MarkerPull.py embedded (hash {h})")
-    print(f"  Lua long string level: {level}")
+    for variant, v in VARIANTS.items():
+        src = read_source(variant)
+        lua, level, h = build_lua(variant, src, load_known(variant))
+        out_path = os.path.join(REPO_DIR, v["setup"])
+        with open(out_path, "wb") as f:
+            f.write(lua)
+        print(f"Generated: {out_path}")
+        print(f"  {len(src):,} bytes of {v['source']} embedded (hash {h}, long string level {level})")
     return 0
 
 

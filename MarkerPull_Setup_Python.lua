@@ -1,5 +1,5 @@
--- MarkerPull_Setup.lua  (generert av scripts/build_setup.py; ikke rediger manuelt)
--- Selvstendig installer for MarkerPull 2.1.1
+-- MarkerPull_Setup_Python.lua  (generert av scripts/build_setup.py; ikke rediger manuelt)
+-- Selvstendig installer for MarkerPull 2.1.1, Python-versjonen
 --
 -- BRUK:
 --   1. Åpne DaVinci Resolve og gå til Fusion-siden
@@ -8,12 +8,19 @@
 --
 -- Installereren kopierer én kjent payload til brukerens Utility-mappe, tar
 -- byteidentisk backup av en kjent eldre versjon utenfor Scripts-mappene, og
--- nekter å overskrive ukjente eller lokalt endrede filer. Den installerer ingen
--- Python-pakker. Om scriptet faktisk laster og finner wavinfo bekreftes først
--- når MarkerPull åpnes fra Workspace > Scripts > Utility.
+-- nekter å overskrive ukjente eller lokalt endrede filer. Lua- og Python-versjonen
+-- har hver sin installer og hver sin fil, og påvirker ikke hverandre. Installereren
+-- installerer ingen pakker. Om scriptet faktisk laster bekreftes først når det
+-- åpnes fra Workspace > Scripts > Utility.
 
 local M = {}
 M.SCRIPT_NAME = "MarkerPull.py"
+M.VARIANT = "Python"
+M.MENU_NAME = "MarkerPull"
+M.OTHER_SCRIPT_NAME = "MarkerPull Lua.lua"
+M.OTHER_VARIANT = "Lua"
+M.OTHER_MENU_NAME = "MarkerPull Lua"
+M.RUNTIME_TEXT = "Python-versjonen trenger Python og wavinfo, som ikke installeres her. Detaljer i MarkerPull-vinduet viser om de er på plass."
 M.VERSION = "2.1.1"
 M.PAYLOAD_HASH = "608da2746b29e0c2"
 M.BACKUP_DIR_NAME = "MarkerPull Backups"
@@ -30,6 +37,7 @@ M.KNOWN_HASHES = {
     ["13835c5a51bce2c1"] = "MarkerPull 44c0cdc (2026-05-06, kildefil)",
     ["14184bc9639a7c69"] = "MarkerPull d9f8b73 (2026-05-06, installer CRLF)",
     ["157080291cf62316"] = "MarkerPull b3cbd6f (2026-05-11, kildefil)",
+    ["16d6cc7121ac7596"] = "MarkerPull 370cf9c (2026-12-30, kildefil CRLF)",
     ["189f856051f3fb35"] = "MarkerPull b3cbd6f (2026-05-11, installer)",
     ["18a7e07a500a31c7"] = "MarkerPull b3cbd6f (2026-05-11, installer CRLF)",
     ["1901e9241c48af71"] = "MarkerPull 3e6d6af (2026-05-06, installer)",
@@ -46,6 +54,7 @@ M.KNOWN_HASHES = {
     ["2e817d8544a61d89"] = "MarkerPull d9f8b73 (2026-05-06, kildefil CRLF)",
     ["3030efdc5cc1d143"] = "MarkerPull 62ce314 (2026-05-06, installer)",
     ["30d215c54d6a3da3"] = "MarkerPull c6adb91 (2026-05-06, installer CRLF)",
+    ["3126adcb566e1d49"] = "MarkerPull 370cf9c (2026-12-30, installer)",
     ["338815f6220416e5"] = "MarkerPull 1c85e87 (2026-05-06, kildefil CRLF)",
     ["357447b01eba3e87"] = "MarkerPull 5d8d335 (2026-05-06, installer CRLF)",
     ["362f1c6211cf68fa"] = "MarkerPull 7fbf332 (2026-12-09, kildefil CRLF)",
@@ -53,6 +62,7 @@ M.KNOWN_HASHES = {
     ["387989947cf76d4d"] = "MarkerPull 0231006 (2026-05-06, kildefil)",
     ["397782d620d3d3b1"] = "MarkerPull 5d8d335 (2026-05-06, installer)",
     ["3b887f852d3d2e60"] = "MarkerPull 3e6d6af (2026-05-06, kildefil CRLF)",
+    ["3c55827f51da9e91"] = "MarkerPull 370cf9c (2026-12-30, installer CRLF)",
     ["3d3513df32b608f9"] = "MarkerPull cfa3814 (2026-12-30, kildefil)",
     ["3e450f50400a3a0a"] = "MarkerPull d9f8b73 (2026-05-06, kildefil)",
     ["3fca0c715e0d576d"] = "MarkerPull 5d8d335 (2026-05-06, kildefil)",
@@ -2067,7 +2077,7 @@ local function make_backup(install_dir, data, h)
         return nil, "Kunne ikke opprette backup-mappe:\n" .. bdir
     end
     local stamp = os.date("%Y%m%d-%H%M%S")
-    local base = bdir .. M.SEP .. "MarkerPull.py." .. stamp .. "." .. h
+    local base = bdir .. M.SEP .. M.SCRIPT_NAME .. "." .. stamp .. "." .. h
     local path = base .. ".bak"
     local i = 1
     while M.fs.exists(path) do
@@ -2098,12 +2108,12 @@ function M.install(install_dir)
     r.previous = kind
     if kind == "current" then
         r.status = "unchanged"
-        r.message = "MarkerPull " .. M.VERSION .. " er allerede installert (identisk fil)."
+        r.message = "Den installerte filen er identisk."
         return r
     end
     if kind == "unknown" then
         r.status = "refused"
-        r.message = "Det finnes allerede en MarkerPull.py som ikke er en kjent, uendret "
+        r.message = "Det finnes allerede en " .. M.SCRIPT_NAME .. " som ikke er en kjent, uendret "
             .. "MarkerPull-versjon:\n" .. r.dest .. "\n\nFilen er ikke endret. Flytt den manuelt "
             .. "hvis du vil installere denne versjonen."
         return r
@@ -2169,13 +2179,38 @@ function M.uninstall(install_dir)
     local dest = install_dir .. M.SEP .. M.SCRIPT_NAME
     local data = M.fs.read(dest)
     local kind = M.classify(data)
-    if kind == "absent" then return false, "Ingen MarkerPull.py funnet i:\n" .. install_dir end
+    if kind == "absent" then return false, "Ingen " .. M.SCRIPT_NAME .. " funnet i:\n" .. install_dir end
     if kind == "unknown" then
-        return false, "MarkerPull.py er endret eller ukjent og fjernes ikke:\n" .. dest
+        return false, M.SCRIPT_NAME .. " er endret eller ukjent og fjernes ikke:\n" .. dest
     end
     local ok, err = M.fs.remove(dest)
     if not ok then return false, "Fjerning feilet:\n" .. dest .. "\n" .. tostring(err) end
-    return true, "MarkerPull er fjernet fra Utility-mappen. Backups er beholdt."
+    return true, "MarkerPull (" .. M.VARIANT .. ") er fjernet fra Utility-mappen. Backups er beholdt."
+end
+
+-- Teksten som vises etter et installasjonsforsøk.
+function M.describe(result, install_dir)
+    local name = "MarkerPull " .. M.VERSION .. " (" .. M.VARIANT .. ")"
+    local status_lines = {
+        installed = name .. " er kopiert.",
+        upgraded = "MarkerPull (" .. M.VARIANT .. ") er oppgradert til " .. M.VERSION .. ".",
+        unchanged = name .. " var allerede installert.",
+        refused = "Installasjon avbrutt. Ingenting er endret.",
+        failed = "Installasjon feilet.",
+    }
+    local msg = status_lines[result.status] or result.status
+    if result.message then msg = msg .. "\n\n" .. result.message end
+    if result.status == "refused" or result.status == "failed" then return msg end
+    msg = msg .. "\n\nFil: " .. result.dest
+    if result.backup then msg = msg .. "\nBackup av forrige versjon: " .. result.backup end
+    if result.mode_warning then msg = msg .. "\n\nAdvarsel: " .. result.mode_warning end
+    msg = msg .. "\n\nÅpne: Workspace > Scripts > Utility > " .. M.MENU_NAME
+        .. " (start Resolve på nytt om den mangler).\n" .. M.RUNTIME_TEXT
+    if M.fs.exists(install_dir .. M.SEP .. M.OTHER_SCRIPT_NAME) then
+        msg = msg .. "\n\n" .. M.OTHER_VARIANT .. "-versjonen er også installert og er ikke endret. Den heter "
+            .. M.OTHER_MENU_NAME .. " i menyen. De to kjenner igjen hverandres markører."
+    end
+    return msg
 end
 
 -- Testmodus (kun funksjonene returneres, ingen UI/skriving): brukes av tests/lua.
@@ -2203,24 +2238,7 @@ else
     result = { status = "refused", message = path_err }
 end
 
-local status_lines = {
-    installed = "MarkerPull " .. M.VERSION .. " er kopiert.",
-    upgraded = "MarkerPull er oppgradert til " .. M.VERSION .. ".",
-    unchanged = "MarkerPull " .. M.VERSION .. " var allerede installert.",
-    refused = "Installasjon avbrutt. Ingenting er endret.",
-    failed = "Installasjon feilet.",
-}
-local msg = status_lines[result.status] or result.status
-if result.message then msg = msg .. "\n\n" .. result.message end
-if result.status == "installed" or result.status == "upgraded" or result.status == "unchanged" then
-    msg = msg .. "\n\nFil: " .. result.dest
-    if result.backup then msg = msg .. "\nBackup av forrige versjon: " .. result.backup end
-    if result.mode_warning then msg = msg .. "\n\nAdvarsel: " .. result.mode_warning end
-    msg = msg .. "\n\nKopiert: ja. Synlig i menyen: kontroller Workspace > Scripts > Utility"
-        .. " (start Resolve på nytt om den mangler)."
-        .. "\nRuntime: ikke bekreftet ennå. Åpne MarkerPull fra menyen; vinduet viser Python-"
-        .. "versjon og om wavinfo kan importeres. Installereren installerer ingen pakker."
-end
+local msg = M.describe(result, install_dir)
 
 local ui = fusion_obj.UIManager
 local disp = bmd.UIDispatcher(ui)
@@ -2232,7 +2250,7 @@ end
 table.insert(btn_row, ui:Button({ ID = "OkBtn", Text = "OK", Weight = 0 }))
 
 local dlg = disp:AddWindow(
-    { WindowTitle = "MarkerPull Setup", ID = "SetupWin", Geometry = { 200, 200, 620, 340 } },
+    { WindowTitle = "MarkerPull Setup (" .. M.VARIANT .. ")", ID = "SetupWin", Geometry = { 200, 200, 640, 420 } },
     {
         ui:VGroup({ Spacing = 10, Weight = 1 }, {
             ui:Label({ ID = "Msg", Text = msg, Weight = 1, WordWrap = true }),
@@ -2250,7 +2268,7 @@ if can_uninstall then
     function dlg.On.UninstallBtn.Clicked(ev)
         if not confirm_pending then
             confirm_pending = true
-            itm.Msg.Text = "Fjerne MarkerPull.py fra\n" .. install_dir
+            itm.Msg.Text = "Fjerne " .. M.SCRIPT_NAME .. " fra\n" .. install_dir
                 .. "?\n\nKlikk «Bekreft avinstallasjon» for å fortsette. Backups og eksisterende "
                 .. "markører i Resolve berøres ikke."
             itm.UninstallBtn.Text = "Bekreft avinstallasjon"
