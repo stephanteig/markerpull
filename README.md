@@ -153,3 +153,7 @@ python3 src/MarkerPull.py --diagnose             # skrivefri diagnostikk mot kj√
 ```
 
 `scripts/build_setup.py` og `scripts/setup_template.lua` er kilden til begge installerne; de genererte filene redigeres aldri manuelt. Bygg p√• nytt etter endringer i `src/MarkerPull.lua` eller `src/MarkerPull.py`. Bygget er deterministisk. `python3 scripts/build_setup.py --refresh-known` oppdaterer listen over kjente tidligere payloads fra git-historikken. Lua-testene bruker `luajit` eller Resolves `fuscript` hvis det finnes, og skriver kun i tempmapper.
+
+## Lisens
+
+MIT. Se [LICENSE](LICENSE).
