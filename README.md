@@ -1,4 +1,9 @@
-# MarkerPull
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/svg/liggende-mork-bakgrunn.svg">
+    <img src="assets/logo/svg/liggende-lys-bakgrunn.svg" alt="MarkerPull" width="420">
+  </picture>
+</h1>
 
 Utility-script for DaVinci Resolve Studio som leser WAV cue points (for eksempel fra Røde Caster Pro) og legger dem inn som markører på Media Pool-klippene i aktiv tidslinje.
 
